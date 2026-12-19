@@ -39,27 +39,65 @@ _lock = threading.Lock()
 _download = {"state": "idle", "model": None, "error": None}
 
 
+BLOCKED_MSG = (
+    "Windows blocked a file of the speech package ({name}) (Smart App Control). "
+    "Voice input cannot run while this block is active. Reading answers aloud still works."
+)
+
+
+def _is_blocked(exc: Exception) -> bool:
+    msg = str(exc)
+    return "Application Control" in msg or "DLL load failed" in msg
+
+
+def _stub_av() -> None:
+    """faster-whisper imports PyAV only to decode audio files. We always pass it a numpy
+    array (our own WAV reader), so a harmless placeholder module is enough when Windows
+    blocks PyAV's DLLs."""
+    import sys
+    import types
+
+    stub = types.ModuleType("av")
+    stub.__qasim_stub__ = True
+    sys.modules["av"] = stub
+
+
 def _check_import() -> str | None:
     """Return None if faster-whisper can be loaded, otherwise a readable reason."""
     global _import_checked, _import_error
     if _import_checked:
         return _import_error
+    _import_checked = True
+    _import_error = None
+    # Check the native parts one by one so we can say which one Windows blocked.
+    for name, required in (("ctranslate2", True), ("tokenizers", True), ("av", False)):
+        try:
+            __import__(name)
+        except ModuleNotFoundError:
+            if required:
+                _import_error = "The speech package is not installed. Run setup.ps1 again."
+                return _import_error
+            _stub_av()
+        except Exception as exc:
+            log.warning("%s could not load: %s", name, exc)
+            if not required:
+                _stub_av()  # not needed for our use, so work around it
+                continue
+            if _is_blocked(exc):
+                _import_error = BLOCKED_MSG.format(name=name)
+            else:
+                _import_error = f"The speech package could not load ({name}): {type(exc).__name__}: {str(exc)[:200]}"
+            return _import_error
     try:
         import faster_whisper  # noqa: F401
-        _import_error = None
     except ModuleNotFoundError:
         _import_error = "The speech package is not installed. Run setup.ps1 again."
-    except Exception as exc:  # e.g. Windows Application Control blocking a DLL
-        msg = str(exc)
-        if "Application Control" in msg or "DLL load failed" in msg:
-            _import_error = (
-                "Windows blocked a file of the speech package (Smart App Control). "
-                "Voice input cannot run while this block is active. Reading answers aloud still works."
-            )
+    except Exception as exc:
+        log.warning("faster-whisper unavailable: %s", exc)
+        if _is_blocked(exc):
+            _import_error = BLOCKED_MSG.format(name="faster-whisper")
         else:
-            _import_error = f"The speech package could not load: {type(exc).__name__}: {msg[:200]}"
-        log.warning("faster-whisper unavailable: %s", msg)
-    _import_checked = True
+            _import_error = f"The speech package could not load: {type(exc).__name__}: {str(exc)[:200]}"
     return _import_error
 
 
