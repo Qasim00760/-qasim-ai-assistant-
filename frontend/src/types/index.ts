@@ -87,6 +87,17 @@ export interface AppSettings {
   context_length: number;
   keep_alive: string;
   history_messages: number;
+  voice_model: "base" | "small";
+  voice_language: "auto" | "en" | "ur";
+}
+
+export interface VoiceStatus {
+  available: boolean;
+  error: string | null;
+  model: string;
+  model_downloaded: boolean;
+  models: Record<string, { repo: string; size_mb: number; description: string; downloaded: boolean }>;
+  download: { state: "idle" | "downloading" | "done" | "error"; model: string | null; error: string | null };
 }
 
 export interface DocumentItem {

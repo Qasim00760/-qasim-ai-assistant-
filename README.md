@@ -11,7 +11,8 @@ A private, offline AI workspace for Muhammad Qasim's Windows laptop. It looks an
 | Image Assistant | Describe photos, read screenshots, explain charts and diagrams. Turns on only when a vision model is installed. |
 | English Learning | Grammar correction, Roman Urdu to English translation, vocabulary, daily practice and role-play. |
 | AI Tools | Email writer, summarizer, paraphraser, translator, message reply and code explainer. |
-| Settings | Ollama status, installed models, which model each assistant uses, temperature, answer length, theme, clear history. |
+| Voice | Microphone button in every chat box: speak in English or Urdu and it is turned into text offline (Whisper). A speaker button on every answer reads it aloud with a Windows voice, or turn on auto-read. |
+| Settings | Ollama status, installed models, which model each assistant uses, temperature, answer length, voice, theme, clear history. |
 
 ---
 
@@ -97,6 +98,13 @@ Why these models: 3B-parameter models in 4-bit form need about 2 to 3 GB of RAM 
 **Speed to expect on your laptop (estimate):** the first answer after starting takes 10 to 30 seconds while the model loads into memory; after that roughly 5 to 10 tokens per second (a few words per second). Each answer shows its real speed below it.
 
 **Memory tip:** `start.ps1` starts Ollama with `OLLAMA_MAX_LOADED_MODELS=1` when Ollama is not already running, so only one model sits in RAM at a time. If you opened Ollama from the Start menu before, switching assistants simply swaps models.
+
+### Voice
+
+- **Voice input (speech to text):** uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper), installed by `setup.ps1`. Open **Settings > Voice**, choose **Whisper base** (about 145 MB, fast) or **Whisper small** (about 485 MB, better for Urdu, slower) and press **Download** once. Then press the microphone button in any chat box, speak, and press **Done**. The text appears in the message box so you can check it before sending. Recordings are turned into text on your laptop and are not saved.
+- **Read aloud:** press the speaker button under an answer, or tick "Read every new answer aloud automatically" in Settings > Voice. It uses the voices installed in Windows. Only offline voices are listed, so the text never leaves your laptop. Windows voices speak English; Roman Urdu answers will sound English-accented.
+- The first time you press the microphone, the browser asks for permission: click **Allow**.
+- If Windows Smart App Control blocks the speech package, Settings > Voice says so; the rest of the app keeps working.
 
 ## 5. Start and stop
 
@@ -199,6 +207,8 @@ qasim-ai-assistant/
 | Answers are very slow | Normal for the first answer. Keep other heavy programs closed, lower "Maximum answer length" or "Context length" in Settings, and use 3B models. |
 | "Not enough memory" | Close Chrome tabs and other apps, or set "Keep model in memory" to `0` in Settings. |
 | Backend does not start | Read `data\logs\backend.err.log`. Run `setup.ps1` again if packages are missing. |
+| "An Application Control policy has blocked this file" | Windows Smart App Control blocked a Python file. Run `.\backend\.venv\Scripts\python.exe .\backend\check_imports.py` to see which package. For SQLAlchemy run `.\backend\.venv\Scripts\python.exe .\backend\fix_blocked.py` (setup does this automatically). |
+| Microphone does not work | Click the icon left of the address bar, set Microphone to Allow, and check Windows Settings > Privacy & security > Microphone. |
 | `pip install` fails on a package | Make sure you use Python 3.12 (`py -3.12 --version`). Delete `backend\.venv` and run setup again. |
 
 ## 11. For developers

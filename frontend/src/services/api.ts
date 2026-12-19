@@ -11,6 +11,7 @@ import type {
   ImageItem,
   ModelsResponse,
   ToolSpec,
+  VoiceStatus,
 } from "../types";
 
 /** Error thrown for any non-2xx answer from the backend. Keeps the backend's error code. */
@@ -96,6 +97,14 @@ export const api = {
 
   images: () => request<ImageItem[]>("/images"),
   tools: () => request<ToolSpec[]>("/tools"),
+
+  voiceStatus: () => request<VoiceStatus>("/voice/status"),
+  voiceDownload: (model: string) => request<VoiceStatus["download"]>("/voice/download", { method: "POST", body: json({ model, confirm: true }) }),
+  transcribe: async (wav: Blob) => {
+    const form = new FormData();
+    form.append("file", wav, "recording.wav");
+    return request<{ text: string; language: string | null; duration: number }>("/voice/transcribe", { method: "POST", body: form });
+  },
 };
 
 // ------------------------------------------------------------ streaming (Server-Sent Events over fetch)

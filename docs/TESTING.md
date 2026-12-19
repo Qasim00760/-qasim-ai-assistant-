@@ -10,7 +10,7 @@ The app was built and tested on a Linux cloud machine (4 CPU cores, 16 GB RAM, n
 
 Software used: Python 3.13, Node.js 22, FastAPI 0.168, SQLAlchemy 2.1, pandas 2.3, PyMuPDF 1.28, React 19, Vite 6, Tailwind CSS 4, Chromium 138 (headless) for the browser tests.
 
-## 1. Automated backend tests (pytest): 30 passed
+## 1. Automated backend tests (pytest): 36 passed
 
 Run: `cd backend; .\.venv\Scripts\python.exe -m pytest`
 
@@ -37,6 +37,7 @@ Run: `cd backend; .\.venv\Scripts\python.exe -m pytest`
 | Model download | Needs `confirm: true`; already installed model refused; download streams progress and the model appears afterwards; unsafe model name refused |
 | AI Tools | Tool list; email tool streams; code explainer falls back to the general model when the coder is missing; invalid options and unknown tools refused |
 | CORS | Only the local frontend origin is allowed |
+| Voice | Status reports the package and models; model download needs confirmation; clear error when the Whisper model is not downloaded; a stereo 44.1 kHz WAV is converted to mono 16 kHz and transcribed (with a fake Whisper model); language setting reaches Whisper; invalid and too-short recordings are refused |
 
 ## 2. Browser test of the real UI (Chromium, headless): passed
 
@@ -61,6 +62,10 @@ Backend, frontend (Vite dev server with the `/api` proxy) and the fake Ollama we
 
 No JavaScript errors were reported. The only console message was the expected 409 response from step 7.
 
+### Voice (added 19 December 2026, after the first run on the laptop)
+
+Chromium with a fake microphone: pressed the microphone button, "Listening" with a timer appeared, pressed Done, the recording (2.4 s) was sent as WAV and the text appeared in the message box, then it was sent as a normal message. The speaker button under the answer worked without errors (the build machine has no Windows voices, so no sound could be checked). The real Whisper model could not be downloaded on the build machine, so a fake model returned the text (`backend/tests/run_with_fake_voice.py`).
+
 ## 3. Build checks
 
 - `npm run build` (TypeScript strict type check + production build): passed.
@@ -75,6 +80,7 @@ No JavaScript errors were reported. The only console message was the expected 40
 | Answer quality in Roman Urdu | Needs the real model | Ask a few Roman Urdu questions in General and English Learning. |
 | Real embeddings (nomic-embed-text) | Needs the real model | Install it, press Re-index on a document, ask a question. |
 | Real vision model | Needs the real model | `ollama pull moondream`, refresh models, ask about a screenshot. |
+| Real Whisper transcription and Windows voices | Model download blocked; no Windows | Settings > Voice > Download, then speak a sentence in English and one in Urdu. Press Test voice. |
 | Python package installation on Windows | Not on Windows | `setup.ps1` installs them; all packages have ready-made Windows wheels for Python 3.11 to 3.13. |
 
 ## 5. Quick checklist after the first start on the laptop

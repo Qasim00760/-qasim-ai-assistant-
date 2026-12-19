@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useNavigate } from "react-router-dom";
 import { useApp } from "../context/AppContext";
 import { useChat, type SendExtras } from "../hooks/useChat";
+import { useRecorder } from "../hooks/useRecorder";
+import { speak, speechSupported, stopSpeaking, useSpeechPrefs } from "../hooks/useSpeech";
 import { ApiError, api } from "../services/api";
 import type { ConversationDetail, DocumentItem, ImageItem, Mode } from "../types";
 import { MODE_PATHS } from "../utils/format";
@@ -53,7 +55,7 @@ const DOC_ACCEPT = ".pdf,.docx,.txt,.csv,.xlsx";
 export function ChatWorkspace(props: Props) {
   const { mode, conversationId, context } = props;
   const navigate = useNavigate();
-  const { refreshConversations, models, notify } = useApp();
+  const { refreshConversations, models, notify, voice, refreshVoice } = useApp();
   const [model, setModel] = useState<string | null>(null);
   const [images, setImages] = useState<ImageItem[]>([]);
   const [docs, setDocs] = useState<Pick<DocumentItem, "id" | "filename" | "status" | "error">[]>([]);
@@ -61,6 +63,10 @@ export function ChatWorkspace(props: Props) {
   const [localError, setLocalError] = useState<ApiError | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [restore, setRestore] = useState<{ text: string; nonce: number } | undefined>();
+  const [appendText, setAppendText] = useState<{ text: string; nonce: number } | undefined>();
+  const [transcribing, setTranscribing] = useState(false);
+  const recorder = useRecorder();
+  const speechPrefs = useSpeechPrefs();
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
 
@@ -111,6 +117,17 @@ export function ChatWorkspace(props: Props) {
     }, 1500);
     return () => clearInterval(t);
   }, [docs]);
+
+  // Read the new answer aloud when auto-read is on
+  const wasStreaming = useRef(false);
+  useEffect(() => {
+    if (wasStreaming.current && !streaming && speechPrefs.autoRead && speechSupported) {
+      const last = messages[messages.length - 1];
+      if (last?.role === "assistant" && last.status === "complete" && last.content) speak(last.id, last.content);
+    }
+    if (streaming) stopSpeaking();
+    wasStreaming.current = streaming;
+  }, [streaming, messages, speechPrefs.autoRead]);
 
   // Auto-scroll while streaming unless the user scrolled up
   useEffect(() => {
@@ -167,6 +184,54 @@ export function ChatWorkspace(props: Props) {
   };
 
   const docsProcessing = docs.some((d) => d.status === "processing");
+
+  const startVoice = async () => {
+    setLocalError(null);
+    stopSpeaking();
+    const status = voice ?? (await refreshVoice());
+    if (!status?.available) {
+      setLocalError(new ApiError({ code: "voice_unavailable", message: status?.error || "Voice input is not available." }, 409));
+      return;
+    }
+    if (!status.model_downloaded) {
+      setLocalError(
+        new ApiError({ code: "voice_model_missing", message: `The voice model (${status.model}) is not downloaded yet. Open Settings, go to Voice and press Download. It is needed only once.` }, 409),
+      );
+      return;
+    }
+    let wav: Blob | null;
+    try {
+      wav = await recorder.start();
+    } catch (e) {
+      const name = (e as Error).name;
+      setLocalError(
+        new ApiError(
+          {
+            code: "microphone",
+            message:
+              name === "NotAllowedError"
+                ? "Microphone permission was denied. Click the icon on the left of the address bar, set Microphone to Allow, then try again."
+                : name === "NotFoundError"
+                  ? "No microphone was found. Plug in a microphone or headset and try again."
+                  : `The microphone could not start (${name}).`,
+          },
+          0,
+        ),
+      );
+      return;
+    }
+    if (!wav) return;
+    setTranscribing(true);
+    try {
+      const res = await api.transcribe(wav);
+      if (res.text) setAppendText({ text: res.text, nonce: Date.now() });
+      else notify("No speech was heard. Try again a little closer to the microphone.", "info");
+    } catch (e) {
+      setLocalError(e as ApiError);
+    } finally {
+      setTranscribing(false);
+    }
+  };
 
   const send = useCallback(
     async (text: string, extras: SendExtras = {}): Promise<boolean> => {
@@ -297,6 +362,16 @@ export function ChatWorkspace(props: Props) {
           uploading={uploading || docsProcessing}
           fileAccept={DOC_ACCEPT}
           initialText={restore}
+          appendText={appendText}
+          voice={{
+            recording: recorder.recording,
+            transcribing,
+            seconds: recorder.seconds,
+            level: recorder.level,
+            onStart: () => void startVoice(),
+            onStop: () => void recorder.stop(),
+            onCancel: recorder.cancel,
+          }}
         />
       </div>
 

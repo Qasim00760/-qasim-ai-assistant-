@@ -115,3 +115,13 @@ Tools: `email`, `summarize`, `paraphrase`, `translate`, `reply`, `explain_code`.
 | POST | `/api/settings` | Change any of: `ollama_url`, `general_model`, `coding_model`, `vision_model`, `embedding_model`, `temperature` (0 to 2), `max_tokens` (64 to 8192), `context_length` (1024 to 32768), `keep_alive` (e.g. `5m`), `history_messages` (2 to 100) |
 | POST | `/api/settings/reset` | Back to defaults |
 | GET | `/api/about` | Version, data folder, privacy note |
+
+## Voice
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/voice/status` | Whether the speech package loads, which Whisper model is selected, which models are downloaded, download progress |
+| POST | `/api/voice/download` | `{"model": "base", "confirm": true}` downloads a Whisper model once (in the background); refuses without `confirm` |
+| POST | `/api/voice/transcribe` | multipart `file`: a 16-bit WAV recording (the browser makes it). Returns `{"text": "...", "language": "ur", "duration": 3.2}`. Up to 5 minutes |
+
+Settings also take `voice_model` (`base` or `small`) and `voice_language` (`auto`, `en`, `ur`). Reading answers aloud happens in the browser and needs no endpoint.

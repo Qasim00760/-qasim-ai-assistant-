@@ -14,3 +14,5 @@ xlrd>=2.0,<3
 pandas>=2.2,<3
 numpy>=1.26,<3
 pillow>=10.4,<13
+# Offline voice input (speech to text). If Windows blocks it, the rest of the app still works.
+faster-whisper>=1.1,<2

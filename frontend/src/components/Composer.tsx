@@ -1,7 +1,17 @@
-import { ArrowUp, ImagePlus, Loader2, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, ImagePlus, Loader2, Mic, Paperclip, Square, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { cx } from "../utils/format";
 import { IconButton } from "./ui";
+
+export interface VoiceControls {
+  recording: boolean;
+  transcribing: boolean;
+  seconds: number;
+  level: number;
+  onStart: () => void;
+  onStop: () => void;
+  onCancel: () => void;
+}
 
 export interface Attachment {
   id: string;
@@ -24,6 +34,8 @@ export function Composer({
   fileAccept,
   footer,
   initialText,
+  appendText,
+  voice,
 }: {
   onSend: (text: string) => Promise<boolean | void> | void;
   onStop: () => void;
@@ -38,6 +50,8 @@ export function Composer({
   fileAccept?: string;
   footer?: ReactNode;
   initialText?: { text: string; nonce: number };
+  appendText?: { text: string; nonce: number };
+  voice?: VoiceControls;
 }) {
   const [text, setText] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -50,6 +64,13 @@ export function Composer({
       ref.current?.focus();
     }
   }, [initialText]);
+
+  useEffect(() => {
+    if (appendText?.text) {
+      setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${appendText.text}` : appendText.text));
+      ref.current?.focus();
+    }
+  }, [appendText]);
 
   useEffect(() => {
     const el = ref.current;
@@ -146,6 +167,24 @@ export function Composer({
               </IconButton>
             </>
           )}
+          {voice && !voice.recording && (
+            <IconButton label={voice.transcribing ? "Turning speech into text" : "Speak (voice input)"} onClick={voice.onStart} disabled={voice.transcribing || streaming || disabled}>
+              {voice.transcribing ? <Loader2 className="size-4 animate-spin" /> : <Mic className="size-4" />}
+            </IconButton>
+          )}
+          {voice?.recording && (
+            <div className="ml-1 flex items-center gap-2 rounded-full bg-red-50 py-1 pl-2.5 pr-1 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-300">
+              <span className="size-2 animate-pulse rounded-full bg-red-500" style={{ transform: `scale(${1 + voice.level})` }} />
+              Listening {Math.floor(voice.seconds / 60)}:{String(voice.seconds % 60).padStart(2, "0")}
+              <button type="button" onClick={voice.onStop} className="rounded-full bg-red-600 px-2.5 py-0.5 font-medium text-white hover:bg-red-700">
+                Done
+              </button>
+              <button type="button" onClick={voice.onCancel} className="rounded-full px-1.5 py-0.5 hover:bg-red-100 dark:hover:bg-red-900/60" aria-label="Cancel recording">
+                <X className="size-3.5" />
+              </button>
+            </div>
+          )}
+          {voice?.transcribing && <span className="ml-1 text-xs text-zinc-500">Writing what you said</span>}
           {uploading && (
             <span className="ml-1 inline-flex items-center gap-1.5 text-xs text-zinc-500">
               <Loader2 className="size-3.5 animate-spin" /> Uploading

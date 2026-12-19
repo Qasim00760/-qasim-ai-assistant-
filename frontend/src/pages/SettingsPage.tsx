@@ -1,4 +1,5 @@
-import { Download, Eye, FileSearch, Info, Moon, RefreshCw, Settings, Sun, Trash2 } from "lucide-react";
+import { Download, Eye, FileSearch, Info, Mic, Moon, RefreshCw, Settings, Sun, Trash2, Volume2 } from "lucide-react";
+import { setSpeechPrefs, speak, speechSupported, stopSpeaking, useLocalVoices, useSpeechPrefs } from "../hooks/useSpeech";
 import { useEffect, useState, type ReactNode } from "react";
 import { Badge, Button, Card, ConfirmDialog, CopyCommand, Field, inputClass, Modal, Spinner } from "../components/ui";
 import { useApp } from "../context/AppContext";
@@ -238,6 +239,8 @@ export function SettingsPage() {
             </Button>
           </Section>
 
+          <VoiceSection draft={draft} set={set} />
+
           <Section title="Appearance">
             <div className="inline-flex rounded-lg border border-zinc-200 p-1 dark:border-zinc-800">
               {(["light", "dark"] as const).map((t) => (
@@ -410,5 +413,145 @@ function PullDialog({ target, freeGb, onClose, onDone }: { target: RecommendedMo
       {state === "done" && <p>{target.name} is installed and ready to use.</p>}
       {state === "error" && <p className="text-red-600 dark:text-red-400">{error}</p>}
     </Modal>
+  );
+}
+
+function VoiceSection({ draft, set }: { draft: AppSettings; set: <K extends keyof AppSettings>(k: K, v: AppSettings[K]) => void }) {
+  const { voice, refreshVoice, notify } = useApp();
+  const prefs = useSpeechPrefs();
+  const voices = useLocalVoices();
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+
+  // While a download runs, check its progress every 2 seconds
+  useEffect(() => {
+    if (voice?.download.state !== "downloading") return;
+    const t = setInterval(async () => {
+      const v = await refreshVoice();
+      if (v?.download.state === "done") notify("Voice model downloaded. The microphone button is ready.", "success");
+      if (v?.download.state === "error") notify(v.download.error || "Voice model download failed.", "error");
+    }, 2000);
+    return () => clearInterval(t);
+  }, [voice?.download.state, refreshVoice, notify]);
+
+  const selected = voice?.models?.[draft.voice_model];
+  const downloading = voice?.download.state === "downloading";
+
+  return (
+    <Section title="Voice" description="Speak instead of typing, and hear answers read aloud. Everything stays on this laptop.">
+      <Card className="p-4">
+        <div className="flex items-center gap-2 text-sm font-medium">
+          <Mic className="size-4 text-zinc-400" /> Voice input (speech to text with Whisper)
+        </div>
+        {!voice ? (
+          <p className="mt-2 text-[13px] text-zinc-500">Checking...</p>
+        ) : !voice.available ? (
+          <p className="mt-2 text-[13px] text-red-600 dark:text-red-400">{voice.error}</p>
+        ) : (
+          <>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <Field label="Speech model" hint={selected?.description}>
+                <select className={inputClass} value={draft.voice_model} onChange={(e) => set("voice_model", e.target.value as AppSettings["voice_model"])}>
+                  {Object.entries(voice.models).map(([k, m]) => (
+                    <option key={k} value={k}>
+                      Whisper {k} (about {m.size_mb} MB){m.downloaded ? ", downloaded" : ""}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Language you speak" hint="Urdu speech is written in Urdu script; the assistant understands it.">
+                <select className={inputClass} value={draft.voice_language} onChange={(e) => set("voice_language", e.target.value as AppSettings["voice_language"])}>
+                  <option value="auto">Detect automatically</option>
+                  <option value="en">English</option>
+                  <option value="ur">Urdu</option>
+                </select>
+              </Field>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              {selected?.downloaded ? (
+                <Badge tone="green">Whisper {draft.voice_model} is downloaded</Badge>
+              ) : downloading ? (
+                <span className="inline-flex items-center gap-2 text-[13px] text-zinc-600 dark:text-zinc-300">
+                  <Spinner /> Downloading Whisper {voice.download.model}. This can take a few minutes.
+                </span>
+              ) : (
+                <Button size="sm" onClick={() => setConfirm(draft.voice_model)}>
+                  <Download className="size-3.5" /> Download Whisper {draft.voice_model}
+                </Button>
+              )}
+              {voice.download.state === "error" && <span className="text-xs text-red-600">{voice.download.error}</span>}
+            </div>
+            <p className="mt-3 text-xs text-zinc-500">Changed the model? Press Save changes at the top. The microphone button is in every chat box.</p>
+          </>
+        )}
+      </Card>
+
+      <Card className="mt-4 p-4">
+        <div className="flex items-center gap-2 text-sm font-medium">
+          <Volume2 className="size-4 text-zinc-400" /> Read answers aloud (Windows voices)
+        </div>
+        {!speechSupported ? (
+          <p className="mt-2 text-[13px] text-zinc-500">This browser cannot read text aloud. Use Microsoft Edge or Google Chrome.</p>
+        ) : (
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <label className="flex items-center gap-2.5 text-[13px] sm:col-span-2">
+              <input type="checkbox" className="size-4 accent-zinc-900 dark:accent-white" checked={prefs.autoRead} onChange={(e) => setSpeechPrefs({ autoRead: e.target.checked })} />
+              Read every new answer aloud automatically
+            </label>
+            <Field label="Voice" hint={voices.length ? "Only voices installed on this laptop are listed, so no text leaves your computer." : "No offline voices found. Add one in Windows Settings > Time & language > Speech."}>
+              <select className={inputClass} value={prefs.voiceName} onChange={(e) => setSpeechPrefs({ voiceName: e.target.value })}>
+                <option value="">Default English voice</option>
+                {voices.map((v) => (
+                  <option key={v.name} value={v.name}>
+                    {v.name} ({v.lang})
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label={`Speed: ${prefs.rate.toFixed(1)}x`}>
+              <input type="range" min={0.6} max={1.6} step={0.1} value={prefs.rate} onChange={(e) => setSpeechPrefs({ rate: Number(e.target.value) })} className="w-full accent-zinc-900 dark:accent-white" />
+            </Field>
+            <div className="flex gap-2 sm:col-span-2">
+              <Button size="sm" onClick={() => speak("voice-test", "Hello Qasim. This is how your assistant sounds. Aap ka assistant aise bolta hai.")}>
+                <Volume2 className="size-3.5" /> Test voice
+              </Button>
+              <Button size="sm" variant="ghost" onClick={stopSpeaking}>
+                Stop
+              </Button>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      <ConfirmDialog
+        open={!!confirm}
+        title={`Download Whisper ${confirm}?`}
+        message={
+          <div className="space-y-2">
+            <p>
+              The speech model is about {confirm ? voice?.models?.[confirm]?.size_mb : ""} MB and is downloaded once from Hugging Face into the app's data folder.
+              After that, voice input works without internet.
+            </p>
+            <p className="text-xs text-zinc-500">Your recordings are never uploaded; they are turned into text on this laptop.</p>
+          </div>
+        }
+        confirmLabel="Download"
+        busy={starting}
+        onClose={() => setConfirm(null)}
+        onConfirm={async () => {
+          if (!confirm) return;
+          setStarting(true);
+          try {
+            await api.voiceDownload(confirm);
+            await refreshVoice();
+          } catch (e) {
+            notify((e as ApiError).message, "error");
+          } finally {
+            setStarting(false);
+            setConfirm(null);
+          }
+        }}
+      />
+    </Section>
   );
 }

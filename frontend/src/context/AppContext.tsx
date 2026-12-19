@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../services/api";
-import type { Conversation, Health, ModelsResponse } from "../types";
+import type { Conversation, Health, ModelsResponse, VoiceStatus } from "../types";
 
 type Theme = "light" | "dark";
 export type Toast = { id: number; kind: "success" | "error" | "info"; text: string };
@@ -16,6 +16,8 @@ interface AppState {
   modelsLoading: boolean;
   conversations: Conversation[];
   refreshConversations: () => Promise<void>;
+  voice: VoiceStatus | null;
+  refreshVoice: () => Promise<VoiceStatus | null>;
   toasts: Toast[];
   notify: (text: string, kind?: Toast["kind"]) => void;
   dismissToast: (id: number) => void;
@@ -31,6 +33,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [modelsLoading, setModelsLoading] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [voice, setVoice] = useState<VoiceStatus | null>(null);
+
+  const refreshVoice = useCallback(async () => {
+    try {
+      const v = await api.voiceStatus();
+      setVoice(v);
+      return v;
+    } catch {
+      return null;
+    }
+  }, []);
   const toastId = useRef(0);
 
   const setTheme = useCallback((t: Theme) => {
@@ -86,9 +99,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void checkHealth();
     void refreshModels();
     void refreshConversations();
+    void refreshVoice();
     const timer = setInterval(checkHealth, 15000);
     return () => clearInterval(timer);
-  }, [checkHealth, refreshModels, refreshConversations]);
+  }, [checkHealth, refreshModels, refreshConversations, refreshVoice]);
 
   const value = useMemo<AppState>(
     () => ({
@@ -102,11 +116,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       modelsLoading,
       conversations,
       refreshConversations,
+      voice,
+      refreshVoice,
       toasts,
       notify,
       dismissToast,
     }),
-    [theme, toggleTheme, setTheme, health, backendUp, models, refreshModels, modelsLoading, conversations, refreshConversations, toasts, notify, dismissToast],
+    [theme, toggleTheme, setTheme, health, backendUp, models, refreshModels, modelsLoading, conversations, refreshConversations, voice, refreshVoice, toasts, notify, dismissToast],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

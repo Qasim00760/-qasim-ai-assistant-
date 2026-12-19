@@ -93,6 +93,14 @@ function titleFor(code: string): string {
       return "Not enough memory";
     case "ollama_timeout":
       return "The model took too long";
+    case "voice_model_missing":
+      return "Voice model not downloaded";
+    case "voice_unavailable":
+      return "Voice input is not available";
+    case "microphone":
+      return "Microphone problem";
+    case "too_short":
+      return "Recording too short";
     case "no_documents":
       return "No documents to search";
     case "no_dataset":

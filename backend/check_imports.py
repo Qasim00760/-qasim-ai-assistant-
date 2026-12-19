@@ -21,6 +21,10 @@ MODULES = [
     ("websockets", "websockets (optional)"),
     ("fastapi", "web API"),
     ("uvicorn", "web server"),
+    ("ctranslate2", "voice input engine (optional)"),
+    ("av", "audio files (optional, voice)"),
+    ("tokenizers", "voice input text (optional)"),
+    ("faster_whisper", "voice input (optional)"),
 ]
 
 blocked = []

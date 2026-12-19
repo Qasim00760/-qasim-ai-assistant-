@@ -1,5 +1,7 @@
 from urllib.parse import urlparse
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "[::1]"}
@@ -16,6 +18,8 @@ class AppSettings(BaseModel):
     context_length: int = Field(4096, ge=1024, le=32768, description="Tokens the model can see at once")
     keep_alive: str = Field("5m", description="How long Ollama keeps a model in memory after use")
     history_messages: int = Field(20, ge=2, le=100, description="Earlier messages sent with each question")
+    voice_model: Literal["base", "small"] = Field("base", description="Whisper model for voice input")
+    voice_language: Literal["auto", "en", "ur"] = Field("auto", description="Language you speak in")
 
     @field_validator("ollama_url")
     @classmethod
@@ -58,6 +62,8 @@ class SettingsUpdate(BaseModel):
     context_length: int | None = None
     keep_alive: str | None = None
     history_messages: int | None = None
+    voice_model: Literal["base", "small"] | None = None
+    voice_language: Literal["auto", "en", "ur"] | None = None
 
 
 def is_local_url(url: str) -> bool:

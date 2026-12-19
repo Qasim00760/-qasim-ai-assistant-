@@ -1,4 +1,5 @@
-import { Check, ChevronDown, Copy, FileText, RotateCcw } from "lucide-react";
+import { Check, ChevronDown, Copy, FileText, RotateCcw, Square, Volume2 } from "lucide-react";
+import { speechSupported, useSpeech } from "../hooks/useSpeech";
 import { memo, useState } from "react";
 import type { Message } from "../types";
 import { cx } from "../utils/format";
@@ -40,6 +41,8 @@ function Sources({ sources }: { sources: Message["sources"] }) {
 
 function MessageItemBase({ message, isLast, canRegenerate, onRegenerate }: { message: Message; isLast: boolean; canRegenerate: boolean; onRegenerate: () => void }) {
   const { copied, copy } = useCopy();
+  const { speakingId, toggle } = useSpeech();
+  const speaking = speakingId === message.id;
 
   if (message.role === "user") {
     return (
@@ -81,6 +84,11 @@ function MessageItemBase({ message, isLast, canRegenerate, onRegenerate }: { mes
             <IconButton label={copied ? "Copied" : "Copy answer"} onClick={() => copy(message.content)}>
               {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
             </IconButton>
+            {speechSupported && (
+              <IconButton label={speaking ? "Stop reading" : "Read aloud"} onClick={() => toggle(message.id, message.content)}>
+                {speaking ? <Square className="size-3.5 fill-current" /> : <Volume2 className="size-4" />}
+              </IconButton>
+            )}
             {isLast && canRegenerate && (
               <IconButton label="Regenerate answer" onClick={onRegenerate}>
                 <RotateCcw className="size-4" />
