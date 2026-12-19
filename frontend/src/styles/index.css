@@ -1,0 +1,85 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-500: #10b981;
+  --color-brand-600: #059669;
+  --color-brand-700: #047857;
+  --animate-fade-in: fade-in 0.18s ease-out;
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+html, body, #root { height: 100%; }
+body {
+  @apply bg-white text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
+  font-feature-settings: "cv11", "ss01";
+}
+
+* { scrollbar-width: thin; scrollbar-color: rgb(161 161 170 / 0.4) transparent; }
+
+/* ---------- Markdown answers ---------- */
+.md { @apply text-[15px] leading-7 break-words; }
+.md > *:first-child { margin-top: 0; }
+.md > *:last-child { margin-bottom: 0; }
+.md p { @apply my-3; }
+.md h1 { @apply mt-6 mb-3 text-xl font-semibold; }
+.md h2 { @apply mt-6 mb-3 text-lg font-semibold; }
+.md h3 { @apply mt-5 mb-2 text-base font-semibold; }
+.md ul { @apply my-3 list-disc pl-6; }
+.md ol { @apply my-3 list-decimal pl-6; }
+.md li { @apply my-1; }
+.md a { @apply text-brand-600 underline underline-offset-2 dark:text-brand-500; }
+.md blockquote { @apply my-3 border-l-2 border-zinc-300 pl-4 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400; }
+.md hr { @apply my-6 border-zinc-200 dark:border-zinc-800; }
+.md table { @apply my-4 w-full border-collapse text-sm; }
+.md th { @apply border border-zinc-200 bg-zinc-50 px-3 py-2 text-left font-semibold dark:border-zinc-800 dark:bg-zinc-900; }
+.md td { @apply border border-zinc-200 px-3 py-2 dark:border-zinc-800; }
+.md :not(pre) > code {
+  @apply rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-[0.85em] text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200;
+}
+.md pre { @apply m-0 overflow-x-auto p-4 font-mono text-[13px] leading-6; }
+
+/* ---------- Code highlighting (highlight.js tokens) ---------- */
+.hljs { color: #24292f; background: transparent; }
+.hljs-comment, .hljs-quote { color: #6e7781; font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-type { color: #cf222e; }
+.hljs-string, .hljs-regexp, .hljs-addition { color: #0a3069; }
+.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet { color: #0550ae; }
+.hljs-title, .hljs-title.function_, .hljs-section { color: #8250df; }
+.hljs-attr, .hljs-attribute, .hljs-variable, .hljs-template-variable, .hljs-property { color: #953800; }
+.hljs-built_in, .hljs-name, .hljs-tag { color: #116329; }
+.hljs-meta { color: #57606a; }
+.hljs-deletion { color: #82071e; }
+.dark .hljs { color: #e6edf3; }
+.dark .hljs-comment, .dark .hljs-quote { color: #8b949e; }
+.dark .hljs-keyword, .dark .hljs-selector-tag, .dark .hljs-type { color: #ff7b72; }
+.dark .hljs-string, .dark .hljs-regexp, .dark .hljs-addition { color: #a5d6ff; }
+.dark .hljs-number, .dark .hljs-literal, .dark .hljs-symbol, .dark .hljs-bullet { color: #79c0ff; }
+.dark .hljs-title, .dark .hljs-title.function_, .dark .hljs-section { color: #d2a8ff; }
+.dark .hljs-attr, .dark .hljs-attribute, .dark .hljs-variable, .dark .hljs-template-variable, .dark .hljs-property { color: #ffa657; }
+.dark .hljs-built_in, .dark .hljs-name, .dark .hljs-tag { color: #7ee787; }
+.dark .hljs-meta { color: #8b949e; }
+
+/* Blinking caret while the answer streams */
+.streaming-caret::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  border-radius: 1px;
+  background: currentColor;
+  animation: caret 1s steps(2, start) infinite;
+}
+@keyframes caret { to { visibility: hidden; } }
