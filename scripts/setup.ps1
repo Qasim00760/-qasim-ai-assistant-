@@ -73,8 +73,20 @@ if ($nodeOk) {
     Write-Step "Installing frontend packages (npm)"
     Push-Location $FrontendDir
     try {
-        if (Test-Path "package-lock.json") { & npm.cmd ci --no-audit --no-fund } else { & npm.cmd install --no-audit --no-fund }
-        if ($LASTEXITCODE -ne 0) { throw "npm install failed. Read the error above and run setup again." }
+        # Retries and long timeouts help on slow or unstable internet connections.
+        # 'npm install' keeps packages that were already downloaded, so a retry continues where it stopped.
+        $npmArgs = @("install", "--no-audit", "--no-fund", "--fetch-retries=6", "--fetch-retry-mintimeout=20000", "--fetch-retry-maxtimeout=120000", "--fetch-timeout=600000")
+        $ok = $false
+        for ($attempt = 1; $attempt -le 3 -and -not $ok; $attempt++) {
+            if ($attempt -gt 1) { Write-Warn "npm install failed (attempt $($attempt - 1) of 3). Trying again in 10 seconds..."; Start-Sleep -Seconds 10 }
+            & npm.cmd @npmArgs
+            $ok = ($LASTEXITCODE -eq 0)
+        }
+        if (-not $ok) {
+            Write-Bad "npm install failed 3 times. This is usually a slow or unstable internet connection."
+            Write-Info "Check your internet, then run setup again. Packages already downloaded are kept."
+            throw "npm install failed."
+        }
     } finally { Pop-Location }
     Write-Ok "Frontend packages installed"
 }
