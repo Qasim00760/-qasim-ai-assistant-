@@ -66,6 +66,10 @@ if ($py) {
     & $VenvPython -m pip install -r (Join-Path $BackendDir "requirements.txt")
     if ($LASTEXITCODE -ne 0) { throw "pip install failed. Read the error above, fix it, and run setup again." }
     Write-Ok "Backend packages installed"
+
+    # Windows Smart App Control can block SQLAlchemy's optional compiled files; use its plain Python mode then
+    & $VenvPython (Join-Path $BackendDir "fix_blocked.py")
+    if ($LASTEXITCODE -ne 0) { Write-Warn "A Python package is blocked by Windows. Run: .\backend\.venv\Scripts\python.exe .\backend\check_imports.py and send the output." }
 }
 
 # ---------------------------------------------------------------- Frontend packages
