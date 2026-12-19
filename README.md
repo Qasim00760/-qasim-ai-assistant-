@@ -55,7 +55,7 @@ After installing, **close and reopen PowerShell** so Windows finds the new progr
 
 ```powershell
 cd $HOME\Documents
-git clone https://github.com/Qasim00760/qasim-ai-assistant.git
+git clone https://github.com/Qasim00760/-qasim-ai-assistant-.git qasim-ai-assistant
 cd qasim-ai-assistant
 ```
 
