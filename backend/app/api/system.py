@@ -52,8 +52,9 @@ async def health():
     elif ON_VERCEL and not cfg.uses_postgres:
         scheme = cfg.database_url.split("://", 1)[0][:20] if "://" in cfg.database_url else cfg.database_url[:4] + "..."
         warnings.append(
-            f"DATABASE_URL is set but is not a Postgres link (it starts with '{scheme}'). "
-            "It must start with postgresql:// . Copy the Transaction pooler link again from Supabase > Connect."
+            f"DATABASE_URL is set but is not a Postgres link (it starts with '{scheme}'), so chats are not saved. "
+            "It must start with postgresql:// . Easiest fix: in Vercel open Storage > Create Database > Neon and connect it to this project, "
+            "then Redeploy."
         )
     if ON_VERCEL and not cfg.app_password:
         warnings.append("APP_PASSWORD is not set, so anyone with the link can use this site and your free Groq limit. Add it in Vercel and redeploy.")

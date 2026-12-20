@@ -8,7 +8,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import AliasChoices, Field, field_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/core/config.py -> project root is three levels up from backend/
@@ -89,6 +89,25 @@ class Settings(BaseSettings):
             if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
                 v = v[1:-1].strip()
         return v
+
+    @model_validator(mode="after")
+    def _find_postgres(self):
+        """If DATABASE_URL is not a Postgres link (for example the Supabase https address was pasted),
+        use another Postgres link that the hosting platform added, such as Neon's POSTGRES_URL."""
+        if self.uses_postgres:
+            return self
+        found = []
+        for name, value in os.environ.items():
+            v = (value or "").strip().strip("\"'").strip()
+            if v.startswith(("postgres://", "postgresql://")):
+                upper = name.upper()
+                direct = "UNPOOLED" in upper or "NON_POOLING" in upper
+                preferred = upper.endswith("DATABASE_URL") or upper.endswith("POSTGRES_URL")
+                found.append((direct, not preferred, name, v))
+        if found:
+            found.sort()
+            self.database_url = found[0][3]
+        return self
 
     @property
     def active_provider(self) -> str:
