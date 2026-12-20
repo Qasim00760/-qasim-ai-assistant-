@@ -15,8 +15,21 @@ router = APIRouter(tags=["system"])
 
 
 @router.get("/health", summary="Backend and Ollama status")
-async def health(db: Session = Depends(get_db)):
-    settings = load_settings(db)
+async def health():
+    # Health must answer even when the database is down, so it can say why.
+    db_error = None
+    try:
+        gen = get_db()
+        db = next(gen)
+        try:
+            settings = load_settings(db)
+        finally:
+            gen.close()
+    except AppError as exc:
+        db_error = exc.message
+        from app.services.settings_service import _defaults
+
+        settings = _defaults()
     cloud = llm.is_cloud()
     result = {
         "status": "ok",
@@ -30,10 +43,22 @@ async def health(db: Session = Depends(get_db)):
 
     cfg = get_settings()
     warnings = []
-    if ON_VERCEL and not cfg.uses_postgres:
-        warnings.append("No database is connected, so chats and files are lost when the server restarts. Add DATABASE_URL in Vercel and redeploy.")
+    if ON_VERCEL and not cfg.database_url:
+        warnings.append(
+            "This deployment has no DATABASE_URL, so chats and files are lost when the server restarts. "
+            "In Vercel open Settings > Environment Variables, check DATABASE_URL is there for Production, "
+            "then open Deployments and Redeploy the latest one (new variables only reach new deployments)."
+        )
+    elif ON_VERCEL and not cfg.uses_postgres:
+        scheme = cfg.database_url.split("://", 1)[0][:20] if "://" in cfg.database_url else cfg.database_url[:4] + "..."
+        warnings.append(
+            f"DATABASE_URL is set but is not a Postgres link (it starts with '{scheme}'). "
+            "It must start with postgresql:// . Copy the Transaction pooler link again from Supabase > Connect."
+        )
     if ON_VERCEL and not cfg.app_password:
         warnings.append("APP_PASSWORD is not set, so anyone with the link can use this site and your free Groq limit. Add it in Vercel and redeploy.")
+    if db_error:
+        warnings.append(db_error)
     result["warnings"] = warnings
     try:
         result["ollama"]["version"] = await llm.version(settings.ollama_url)

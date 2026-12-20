@@ -2,6 +2,7 @@ import threading
 from collections.abc import Iterator
 
 from sqlalchemy import create_engine, event
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
@@ -66,7 +67,17 @@ def init_db() -> None:
 
 def get_db() -> Iterator[Session]:
     if not _ready:  # serverless platforms may skip the startup event
-        init_db()
+        try:
+            init_db()
+        except OperationalError as exc:
+            from app.core.errors import AppError
+
+            reason = str(getattr(exc, "orig", exc)).strip().splitlines()[0][:200]
+            raise AppError(
+                f"Could not connect to the database. Check DATABASE_URL (password, and the Transaction pooler link). Details: {reason}",
+                code="database_unavailable",
+                status_code=503,
+            ) from exc
     db = SessionLocal()
     try:
         yield db

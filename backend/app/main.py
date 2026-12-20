@@ -26,7 +26,10 @@ log = logging.getLogger("app")
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     setup_logging()
-    init_db()
+    try:
+        init_db()
+    except Exception as exc:  # e.g. a wrong DATABASE_URL: keep running so the page can show the reason
+        log.error("Database not ready at startup: %s", str(exc).splitlines()[0][:200])
     cfg = get_settings()
     log.info("%s %s started. Data folder: %s", cfg.app_name, cfg.app_version, cfg.data_dir)
     yield

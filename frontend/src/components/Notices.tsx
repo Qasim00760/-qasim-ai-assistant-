@@ -24,26 +24,20 @@ export function ConnectionBanner() {
       </div>
     );
   }
-  if (health && cloud && !health.ollama.connected) {
+  if (health && cloud && (!health.ollama.connected || health.warnings?.length)) {
+    const lines = [...(health.warnings || [])];
+    if (!health.ollama.connected) lines.push(`Groq is not reachable: ${health.ollama.error || "unknown error"}`);
     return (
-      <div className="flex flex-wrap items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
-        <PlugZap className="size-4 shrink-0" />
-        <span className="flex-1">Groq is not reachable: {health.ollama.error || "unknown error"}</span>
-        <Button size="sm" variant="secondary" onClick={() => refreshModels(true)}>
-          <RefreshCw className="size-3.5" /> Check again
-        </Button>
-      </div>
-    );
-  }
-  if (health?.warnings?.length) {
-    return (
-      <div className="flex items-start gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+      <div className="flex flex-wrap items-start gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-        <div className="space-y-1">
-          {health.warnings.map((w) => (
+        <div className="min-w-0 flex-1 space-y-1">
+          {lines.map((w) => (
             <p key={w}>{w}</p>
           ))}
         </div>
+        <Button size="sm" variant="secondary" onClick={() => refreshModels(true)}>
+          <RefreshCw className="size-3.5" /> Check again
+        </Button>
       </div>
     );
   }

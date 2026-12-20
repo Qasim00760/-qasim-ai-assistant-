@@ -8,7 +8,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/core/config.py -> project root is three levels up from backend/
@@ -79,6 +79,16 @@ class Settings(BaseSettings):
     max_image_mb: int = 10
 
     log_level: str = "INFO"
+
+    @field_validator("database_url", "groq_api_key", mode="before")
+    @classmethod
+    def _clean(cls, v):
+        # Values pasted into a dashboard often carry spaces, a new line or quotes around them
+        if isinstance(v, str):
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                v = v[1:-1].strip()
+        return v
 
     @property
     def active_provider(self) -> str:
