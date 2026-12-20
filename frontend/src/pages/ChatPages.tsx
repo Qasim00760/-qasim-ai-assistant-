@@ -27,7 +27,7 @@ export function GeneralPage() {
 
 export function CodingPage() {
   const { id } = useParams();
-  const { models } = useApp();
+  const { models, cloud } = useApp();
   const coding = models?.assignments?.coding;
   const missing = models?.connected && coding && !coding.installed;
   return (
@@ -46,7 +46,7 @@ export function CodingPage() {
         { title: "React component", prompt: "Create a React + TypeScript + Tailwind component for a searchable list of users." },
       ]}
       welcomeExtra={
-        missing ? (
+        missing && !cloud ? (
           <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-[13px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
             The coding model <b>{coding?.model}</b> is not installed. Install it with <CopyCommand command={`ollama pull ${coding?.model}`} />, or choose the general model from the model menu above to continue without it.
           </div>
@@ -99,7 +99,7 @@ export function EnglishPage() {
 
 export function ImagePage() {
   const { id } = useParams();
-  const { models } = useApp();
+  const { models, cloud } = useApp();
   const vision = models?.assignments?.vision;
   const ready = !!vision?.installed;
   return (
@@ -127,6 +127,8 @@ export function ImagePage() {
           <p className="mb-6 text-[13px] text-zinc-500">
             Vision model: <b className="font-medium text-zinc-700 dark:text-zinc-300">{vision?.model}</b>. Attach an image with the image button below, then ask your question.
           </p>
+        ) : cloud ? (
+          <p className="mb-6 text-[13px] text-zinc-500">No image-reading model is available on Groq right now. Choose a vision model in Settings.</p>
         ) : (
           <div className="mb-6 rounded-xl border border-zinc-200 p-5 text-[13px] dark:border-zinc-800">
             <p className="font-medium">No vision model is installed yet</p>

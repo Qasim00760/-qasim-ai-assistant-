@@ -10,6 +10,8 @@ Vectors are stored inside the same SQLite database, so there is no extra databas
 
 from __future__ import annotations
 
+import io
+
 import logging
 import math
 import re
@@ -22,7 +24,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.database.session import SessionLocal
 from app.models import Document, DocumentChunk
-from app.services import files, models_service, ollama
+from app.services import files, llm, models_service
 from app.services.settings_service import load_settings
 
 log = logging.getLogger("documents")
@@ -44,7 +46,7 @@ def _decode_text(data: bytes) -> str:
     return data.decode("utf-8", "replace")
 
 
-def extract(path, ext: str) -> tuple[list[tuple[int | None, str]], int]:
+def extract(data: bytes, ext: str) -> tuple[list[tuple[int | None, str]], int]:
     """Return ([(page_number_or_None, text), ...], page_count)."""
     if ext == "pdf":
         try:
@@ -53,7 +55,7 @@ def extract(path, ext: str) -> tuple[list[tuple[int | None, str]], int]:
             import fitz
 
         segments = []
-        with fitz.open(path) as pdf:
+        with fitz.open(stream=data, filetype="pdf") as pdf:
             if pdf.needs_pass:
                 raise AppError("This PDF is password protected. Remove the password and upload it again.", code="invalid_file")
             for i, page in enumerate(pdf, start=1):
@@ -71,7 +73,7 @@ def extract(path, ext: str) -> tuple[list[tuple[int | None, str]], int]:
     if ext == "docx":
         import docx
 
-        d = docx.Document(str(path))
+        d = docx.Document(io.BytesIO(data))
         parts = [p.text for p in d.paragraphs if p.text.strip()]
         for table in d.tables:
             for row in table.rows:
@@ -84,7 +86,7 @@ def extract(path, ext: str) -> tuple[list[tuple[int | None, str]], int]:
         return [(None, text)], 0
 
     if ext == "txt":
-        text = _decode_text(path.read_bytes())
+        text = _decode_text(data)
         if not text.strip():
             raise AppError("This text file is empty.", code="no_text")
         return [(None, text)], 0
@@ -92,7 +94,7 @@ def extract(path, ext: str) -> tuple[list[tuple[int | None, str]], int]:
     if ext in ("csv", "xlsx"):
         from app.services.data_analysis import read_table
 
-        df, _ = read_table(path, ext)
+        df, _ = read_table(data, ext)
         df = df.head(MAX_TABLE_ROWS)
         segments = []
         cols = [str(c) for c in df.columns]
@@ -148,7 +150,7 @@ async def _embed_chunks(db: Session, doc: Document, chunks: list[DocumentChunk])
         return False
     for i in range(0, len(chunks), EMBED_BATCH):
         batch = chunks[i : i + EMBED_BATCH]
-        vectors = await ollama.embed(settings.ollama_url, model["name"], [c.text for c in batch])
+        vectors = await llm.embed(settings.ollama_url, model["name"], [c.text for c in batch])
         if len(vectors) != len(batch):
             raise AppError("Embedding model returned an unexpected result.", code="embedding_failed")
         for chunk, vec in zip(batch, vectors):
@@ -168,8 +170,7 @@ async def process_document(doc_id: str) -> None:
         if not doc:
             return
         try:
-            path = files.path_for("documents", doc.stored_name)
-            segments, pages = extract(path, doc.file_type)
+            segments, pages = extract(files.read("documents", doc.stored_name), doc.file_type)
             pieces = chunk_text(segments)
             doc.pages = pages
             doc.characters = sum(len(t) for _, t in segments)
@@ -261,7 +262,7 @@ async def _vector_rank(db: Session, query: str, chunks: list[DocumentChunk]) -> 
     settings = load_settings(db)
     model_name = model_names.pop()
     try:
-        [qvec] = await ollama.embed(settings.ollama_url, model_name, [query])
+        [qvec] = await llm.embed(settings.ollama_url, model_name, [query])
     except (AppError, ValueError):
         return []
     q = np.asarray(qvec, dtype=np.float32)

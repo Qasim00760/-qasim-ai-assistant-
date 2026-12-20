@@ -12,6 +12,17 @@ _KEY = "app"
 
 def _defaults() -> AppSettings:
     env = get_settings()
+    if env.active_provider == "groq":
+        return AppSettings(
+            ollama_url=env.ollama_url,
+            general_model=env.groq_general_model,
+            coding_model=env.groq_coding_model,
+            vision_model=env.groq_vision_model,
+            embedding_model="",
+            max_tokens=2048,
+            context_length=8192,  # the free Groq plan limits tokens per minute, so keep prompts modest
+            history_messages=30,
+        )
     return AppSettings(
         ollama_url=env.ollama_url,
         general_model=env.general_model,
@@ -44,7 +55,7 @@ def update_settings(db: Session, update: SettingsUpdate) -> AppSettings:
             msg = "; ".join(e.get("msg", "") for e in exc.errors())  # type: ignore[attr-defined]
         raise AppError(msg, code="invalid_settings", status_code=422) from exc
 
-    if not get_settings().allow_remote_ollama and not is_local_url(new.ollama_url):
+    if get_settings().active_provider == "ollama" and not get_settings().allow_remote_ollama and not is_local_url(new.ollama_url):
         raise AppError(
             "For privacy, Ollama must run on this computer (localhost). "
             "Set QASIM_ALLOW_REMOTE_OLLAMA=true in .env to allow another address.",

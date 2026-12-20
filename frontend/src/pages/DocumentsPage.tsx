@@ -11,7 +11,7 @@ import { cx, formatBytes } from "../utils/format";
 
 export function DocumentsPage() {
   const { id } = useParams();
-  const { notify, models } = useApp();
+  const { notify, models, cloud } = useApp();
   const [docs, setDocs] = useState<DocumentItem[] | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -62,8 +62,8 @@ export function DocumentsPage() {
         <span className="ml-auto text-xs text-zinc-400">{docs?.length ?? 0} files</span>
       </div>
       <div className="p-3">
-        <Dropzone accept=".pdf,.docx,.txt,.csv,.xlsx" label="Upload a document" hint="PDF, Word, TXT, CSV or Excel. Stays on this computer." onFile={upload} busy={uploading} compact />
-        {models?.connected && !embeddingInstalled && (
+        <Dropzone accept=".pdf,.docx,.txt,.csv,.xlsx" label="Upload a document" hint={cloud ? "PDF, Word, TXT, CSV or Excel, up to 4 MB." : "PDF, Word, TXT, CSV or Excel. Stays on this computer."} onFile={upload} busy={uploading} compact />
+        {models?.connected && !embeddingInstalled && !cloud && (
           <p className="mt-2 rounded-lg bg-zinc-100 p-2.5 text-xs text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
             Search uses keywords only. For better meaning-based search run <code className="font-mono">ollama pull nomic-embed-text</code> (about 270 MB), then press Re-index on each file.
           </p>
@@ -183,7 +183,7 @@ export function DocumentsPage() {
       <ConfirmDialog
         open={!!removing}
         title="Remove this document?"
-        message={<>"{removing?.filename}" and its search index will be deleted from this computer.</>}
+        message={<>"{removing?.filename}" and its search index will be deleted{cloud ? "" : " from this computer"}.</>}
         confirmLabel="Remove"
         danger
         onClose={() => setRemoving(null)}

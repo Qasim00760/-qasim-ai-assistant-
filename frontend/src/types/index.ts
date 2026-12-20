@@ -73,7 +73,11 @@ export interface Health {
   status: string;
   app: string;
   version: string;
+  /** "ollama" on a laptop, "groq" on the live site */
+  provider?: "ollama" | "groq";
+  /** On the live site this describes Groq */
   ollama: { url: string; connected: boolean; version: string | null; error: string | null };
+  warnings?: string[];
 }
 
 export interface AppSettings {
@@ -94,6 +98,10 @@ export interface AppSettings {
 export interface VoiceStatus {
   available: boolean;
   error: string | null;
+  /** true on the live site: Groq runs Whisper, nothing to download */
+  cloud?: boolean;
+  engine?: string;
+  max_seconds?: number;
   model: string;
   model_downloaded: boolean;
   models: Record<string, { repo: string; size_mb: number; description: string; downloaded: boolean }>;

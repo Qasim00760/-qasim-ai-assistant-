@@ -29,10 +29,14 @@ def _sniff_sep(sample: str) -> str:
         return ","
 
 
-def read_table(path: Path, ext: str, sheet: str | None = None) -> tuple[pd.DataFrame, str | None]:
+def _raw(source: bytes | Path) -> bytes:
+    return source if isinstance(source, (bytes, bytearray)) else Path(source).read_bytes()
+
+
+def read_table(source: bytes | Path, ext: str, sheet: str | None = None) -> tuple[pd.DataFrame, str | None]:
     try:
         if ext == "csv":
-            raw = path.read_bytes()
+            raw = _raw(source)
             for enc in ("utf-8-sig", "cp1252", "latin-1"):
                 try:
                     text = raw.decode(enc)
@@ -44,7 +48,7 @@ def read_table(path: Path, ext: str, sheet: str | None = None) -> tuple[pd.DataF
             return df, None
         if ext in ("xlsx", "xls"):
             engine = "openpyxl" if ext == "xlsx" else "xlrd"
-            with pd.ExcelFile(path, engine=engine) as xl:
+            with pd.ExcelFile(io.BytesIO(_raw(source)), engine=engine) as xl:
                 name = sheet if sheet in xl.sheet_names else xl.sheet_names[0]
                 df = xl.parse(name)
             return df, str(name)
@@ -55,20 +59,23 @@ def read_table(path: Path, ext: str, sheet: str | None = None) -> tuple[pd.DataF
     raise AppError(f"Unsupported dataset type .{ext}", code="unsupported_file", status_code=415)
 
 
-def sheet_names(path: Path, ext: str) -> list[str]:
+def sheet_names(source: bytes | Path, ext: str) -> list[str]:
     if ext not in ("xlsx", "xls"):
         return []
     engine = "openpyxl" if ext == "xlsx" else "xlrd"
-    with pd.ExcelFile(path, engine=engine) as xl:
+    with pd.ExcelFile(io.BytesIO(_raw(source)), engine=engine) as xl:
         return [str(s) for s in xl.sheet_names]
 
 
-def get_frame(key: str, path: Path, ext: str, sheet: str | None = None) -> pd.DataFrame:
+def get_frame(key: str, source, ext: str, sheet: str | None = None) -> pd.DataFrame:
+    """source: bytes, a Path, or a function that returns the bytes (only called when not cached)."""
     cache_key = f"{key}:{sheet or ''}"
     if cache_key in _cache:
         _cache.move_to_end(cache_key)
         return _cache[cache_key]
-    df, _ = read_table(path, ext, sheet)
+    if callable(source):
+        source = source()
+    df, _ = read_table(source, ext, sheet)
     df.columns = _unique_columns([str(c) for c in df.columns])
     _cache[cache_key] = df
     while len(_cache) > CACHE_SIZE:

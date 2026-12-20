@@ -4,14 +4,24 @@ Values come from environment variables (or a .env file in the project root).
 Everything has a safe local default, so the app runs without any .env file.
 """
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/core/config.py -> project root is three levels up from backend/
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 PROJECT_ROOT = BACKEND_DIR.parent
+
+# On Vercel only /tmp can be written, and it is wiped often. Real data lives in the database there.
+ON_VERCEL = bool(os.environ.get("VERCEL"))
+DEFAULT_DATA_DIR = Path("/tmp/qasim-data") if ON_VERCEL else PROJECT_ROOT / "data"
+
+
+def _env(*names: str) -> AliasChoices:
+    return AliasChoices(*names)
 
 
 class Settings(BaseSettings):
@@ -30,7 +40,26 @@ class Settings(BaseSettings):
     frontend_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     # Local storage
-    data_dir: Path = PROJECT_ROOT / "data"
+    data_dir: Path = DEFAULT_DATA_DIR
+
+    # Database: empty = SQLite file in data_dir (laptop). Set a Postgres URL (Supabase, Neon) for the live site.
+    database_url: str = Field("", validation_alias=_env("DATABASE_URL", "POSTGRES_URL", "QASIM_DATABASE_URL"))
+    table_prefix: str | None = None  # None = "qa_" on Postgres (so a shared Supabase project stays tidy), "" on SQLite
+
+    # AI provider: "ollama" (local), "groq" (free cloud API) or "auto" (groq when a Groq key is set)
+    provider: str = "auto"
+    groq_api_key: str = Field("", validation_alias=_env("GROQ_API_KEY", "QASIM_GROQ_API_KEY"))
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_general_model: str = "openai/gpt-oss-120b"
+    groq_coding_model: str = "openai/gpt-oss-120b"
+    groq_vision_model: str = "qwen/qwen3.8-27b"
+    groq_voice_model: str = "whisper-large-v3-turbo"
+    groq_timeout: float = 120.0
+
+    # Password for the live site. Empty = no login (fine on your own laptop).
+    app_password: str = Field("", validation_alias=_env("APP_PASSWORD", "QASIM_APP_PASSWORD"))
+    secret_key: str = Field("", validation_alias=_env("SECRET_KEY", "QASIM_SECRET_KEY"))
+    session_days: int = 30
 
     # Ollama
     ollama_url: str = "http://localhost:11434"
@@ -50,6 +79,37 @@ class Settings(BaseSettings):
     max_image_mb: int = 10
 
     log_level: str = "INFO"
+
+    @property
+    def active_provider(self) -> str:
+        p = (self.provider or "auto").strip().lower()
+        if p == "auto":
+            return "groq" if (self.groq_api_key or ON_VERCEL) else "ollama"
+        return p
+
+    @property
+    def is_cloud(self) -> bool:
+        return self.active_provider == "groq"
+
+    @property
+    def uses_postgres(self) -> bool:
+        return self.database_url.strip().startswith(("postgres://", "postgresql://", "postgresql+psycopg://"))
+
+    @property
+    def tables(self) -> str:
+        if self.table_prefix is not None:
+            return self.table_prefix
+        return "qa_" if self.uses_postgres else ""
+
+    @property
+    def files_in_db(self) -> bool:
+        """Keep uploaded files inside the database when the disk is not permanent (live site)."""
+        return self.uses_postgres or ON_VERCEL
+
+    @property
+    def upload_cap_mb(self) -> int | None:
+        # Vercel refuses request bodies over 4.5 MB
+        return 4 if ON_VERCEL else None
 
     @property
     def database_path(self) -> Path:

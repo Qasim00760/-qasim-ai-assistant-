@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const TARGET_RATE = 16000;
-const MAX_SECONDS = 300;
+const DEFAULT_MAX_SECONDS = 300;
 
 /** Encode mono float samples as a 16-bit PCM WAV file. */
 function encodeWav(samples: Float32Array, rate: number): Blob {
@@ -43,8 +43,8 @@ function downsample(input: Float32Array, fromRate: number): Float32Array {
   return out;
 }
 
-/** Records the microphone in the browser and returns a 16 kHz WAV. Audio never leaves this computer except to the local backend. */
-export function useRecorder() {
+/** Records the microphone in the browser and returns a 16 kHz WAV for the backend (local Whisper on a laptop, Groq on the live site). */
+export function useRecorder(maxSeconds: number = DEFAULT_MAX_SECONDS) {
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [level, setLevel] = useState(0);
@@ -113,12 +113,12 @@ export function useRecorder() {
     timerRef.current = window.setInterval(() => {
       const s = Math.floor((Date.now() - started) / 1000);
       setSeconds(s);
-      if (s >= MAX_SECONDS) void stop();
+      if (s >= maxSeconds) void stop();
     }, 250);
     return new Promise((resolve) => {
       resolveRef.current = resolve;
     });
-  }, [stop]);
+  }, [stop, maxSeconds]);
 
   const cancel = useCallback(() => {
     chunksRef.current = [];

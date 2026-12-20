@@ -38,7 +38,7 @@ export const NAV = [
 export const MODE_ICONS: Record<string, typeof MessageSquare> = Object.fromEntries(NAV.filter((n) => "mode" in n).map((n) => [(n as { mode: string }).mode, n.icon]));
 
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const { conversations, refreshConversations, theme, toggleTheme, health, backendUp, notify } = useApp();
+  const { conversations, refreshConversations, theme, toggleTheme, health, backendUp, notify, cloud } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const [filter, setFilter] = useState("");
@@ -210,14 +210,14 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
         <div className="mt-1.5 flex items-center gap-2 px-2.5 text-[11px] text-zinc-500">
           <span className={cx("size-1.5 rounded-full", backendUp === false ? "bg-red-500" : ollamaOk ? "bg-emerald-500" : health ? "bg-amber-500" : "bg-zinc-400")} />
-          {backendUp === false ? "Backend offline" : ollamaOk ? `Ollama connected${health?.ollama.version ? ` (v${health.ollama.version})` : ""}` : health ? "Ollama not running" : "Connecting"}
+          {backendUp === false ? (cloud ? "Server offline" : "Backend offline") : cloud ? (ollamaOk ? "Groq connected" : "Groq not reachable") : ollamaOk ? `Ollama connected${health?.ollama.version ? ` (v${health.ollama.version})` : ""}` : health ? "Ollama not running" : "Connecting"}
         </div>
       </div>
 
       <ConfirmDialog
         open={!!deleting}
         title="Delete this chat?"
-        message={<>The chat "{deleting?.title}" and all its messages will be deleted from this computer. This cannot be undone.</>}
+        message={<>The chat "{deleting?.title}" and all its messages will be deleted{cloud ? "" : " from this computer"}. This cannot be undone.</>}
         confirmLabel="Delete"
         danger
         onClose={() => setDeleting(null)}

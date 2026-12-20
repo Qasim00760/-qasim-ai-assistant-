@@ -23,7 +23,7 @@ const TABS: { id: Tab; label: string; icon: typeof Table2 }[] = [
 export function DataPage() {
   const { id: conversationId } = useParams();
   const navigate = useNavigate();
-  const { notify } = useApp();
+  const { notify, cloud } = useApp();
   const [datasets, setDatasets] = useState<DatasetItem[] | null>(null);
   const [current, setCurrent] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<DataAnalysis | null>(null);
@@ -132,7 +132,7 @@ export function DataPage() {
         <div className="mx-auto w-full max-w-xl px-4 py-16">
           <h2 className="text-2xl font-semibold tracking-tight">Hello Qasim, how can I help you today?</h2>
           <p className="mb-6 mt-2 text-[15px] text-zinc-500">Upload a CSV or Excel file. pandas analyzes it on your computer, and the AI explains the results in simple language.</p>
-          <Dropzone accept=".csv,.xlsx,.xls" label="Upload a dataset" hint="CSV, XLSX or XLS, up to 25 MB" onFile={upload} busy={uploading} />
+          <Dropzone accept=".csv,.xlsx,.xls" label="Upload a dataset" hint={cloud ? "CSV, XLSX or XLS, up to 4 MB" : "CSV, XLSX or XLS, up to 25 MB"} onFile={upload} busy={uploading} />
         </div>
       ) : (
         <>
@@ -205,7 +205,7 @@ export function DataPage() {
       <ConfirmDialog
         open={!!deleting}
         title="Delete this dataset?"
-        message={<>"{deleting?.filename}" will be deleted from this computer.</>}
+        message={<>"{deleting?.filename}" will be deleted{cloud ? "" : " from this computer"}.</>}
         confirmLabel="Delete"
         danger
         onClose={() => setDeleting(null)}

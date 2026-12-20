@@ -1,7 +1,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -10,7 +10,7 @@ from app.core.config import get_settings
 from app.core.errors import AppError, NotFoundError
 from app.database.session import get_db
 from app.models import Dataset, Document, ImageFile
-from app.services import data_analysis, documents, files, models_service, ollama
+from app.services import data_analysis, documents, files, llm, models_service
 from app.services.settings_service import load_settings
 
 router = APIRouter(tags=["files"])
@@ -62,36 +62,35 @@ async def upload(
 
     if purpose == "document":
         ext = files.check_type(name, files.DOCUMENT_TYPES)
-        data = await files.read_limited(file, cfg.max_document_mb)
+        data = await files.read_limited(file, files.limit_mb(cfg.max_document_mb))
         files.check_content(ext, data)
         stored = files.store("documents", ext, data)
         doc = Document(filename=name, stored_name=stored, file_type=ext, size_bytes=len(data), status="processing")
         db.add(doc)
         db.commit()
-        background.add_task(documents.process_document, doc.id)
+        if cfg.files_in_db:
+            # Live site: there is no "after the response" on serverless, so index right away.
+            await documents.process_document(doc.id)
+            db.refresh(doc)
+        else:
+            background.add_task(documents.process_document, doc.id)
         return {"purpose": "document", "item": _doc_out(doc)}
 
     if purpose == "dataset":
         ext = files.check_type(name, files.DATASET_TYPES)
-        data = await files.read_limited(file, cfg.max_dataset_mb)
+        data = await files.read_limited(file, files.limit_mb(cfg.max_dataset_mb))
         files.check_content(ext, data)
-        stored = files.store("datasets", ext, data)
-        path = files.path_for("datasets", stored)
-        try:
-            df, sheet = data_analysis.read_table(path, ext)
-        except AppError:
-            files.delete_stored("datasets", stored)
-            raise
+        df, sheet = data_analysis.read_table(data, ext)
         if df.empty and len(df.columns) == 0:
-            files.delete_stored("datasets", stored)
             raise AppError("The table is empty.", code="empty_file")
+        stored = files.store("datasets", ext, data)
         ds = Dataset(filename=name, stored_name=stored, file_type=ext, size_bytes=len(data), rows=len(df), columns=df.shape[1], sheet_name=sheet)
         db.add(ds)
         db.commit()
         return {"purpose": "dataset", "item": _ds_out(ds)}
 
     ext = files.check_type(name, files.IMAGE_TYPES)
-    data = await files.read_limited(file, cfg.max_image_mb)
+    data = await files.read_limited(file, files.limit_mb(cfg.max_image_mb))
     processed, out_ext, w, h = files.process_image(data)
     stored = files.store("images", out_ext, processed)
     img = ImageFile(filename=name, stored_name=stored, mime_type="image/jpeg", width=w, height=h, size_bytes=len(processed))
@@ -128,14 +127,18 @@ def delete_document(doc_id: str, db: Session = Depends(get_db)):
 
 
 @router.post("/documents/{doc_id}/reindex", summary="Rebuild the search index (for example after installing an embedding model)")
-def reindex_document(doc_id: str, background: BackgroundTasks, db: Session = Depends(get_db)):
+async def reindex_document(doc_id: str, background: BackgroundTasks, db: Session = Depends(get_db)):
     doc = db.get(Document, doc_id)
     if not doc:
         raise NotFoundError("Document not found")
     doc.status = "processing"
     doc.error = None
     db.commit()
-    background.add_task(documents.process_document, doc.id)
+    if get_settings().files_in_db:
+        await documents.process_document(doc.id)
+        db.refresh(doc)
+    else:
+        background.add_task(documents.process_document, doc.id)
     return _doc_out(doc)
 
 
@@ -160,8 +163,10 @@ def _load(db: Session, ds_id: str, sheet: str | None = None):
     ds = db.get(Dataset, ds_id)
     if not ds:
         raise NotFoundError("Dataset not found")
-    path = files.path_for("datasets", ds.stored_name)
-    return ds, path, data_analysis.get_frame(ds.id, path, ds.file_type, sheet or ds.sheet_name)
+    def raw() -> bytes:
+        return files.read("datasets", ds.stored_name)
+
+    return ds, raw, data_analysis.get_frame(ds.id, raw, ds.file_type, sheet or ds.sheet_name)
 
 
 @router.get("/datasets")
@@ -195,7 +200,7 @@ def analyze(body: AnalyzeRequest, db: Session = Depends(get_db)):
     prof = data_analysis.profile(df)
     return {
         "dataset": _ds_out(ds),
-        "sheets": data_analysis.sheet_names(path, ds.file_type),
+        "sheets": data_analysis.sheet_names(path(), ds.file_type) if ds.file_type in ("xlsx", "xls") else [],
         "profile": prof,
         "suggestions": data_analysis.cleaning_suggestions(df, prof),
         "preview": {"columns": [str(c) for c in df.columns], "rows": data_analysis.rows_to_json(df.head(50))},
@@ -235,7 +240,7 @@ def image_file(image_id: str, db: Session = Depends(get_db)):
     img = db.get(ImageFile, image_id)
     if not img:
         raise NotFoundError("Image not found")
-    return FileResponse(files.path_for("images", img.stored_name), media_type=img.mime_type)
+    return Response(content=files.read("images", img.stored_name), media_type=img.mime_type, headers={"Cache-Control": "private, max-age=86400"})
 
 
 class ImageAnalyzeRequest(BaseModel):
@@ -255,8 +260,8 @@ async def analyze_image(body: ImageAnalyzeRequest, db: Session = Depends(get_db)
     model = await models_service.resolve_model(settings, "image", body.model, needs_vision=True)
     from app.services.prompts import system_prompt
 
-    encoded = base64.b64encode(files.path_for("images", img.stored_name).read_bytes()).decode()
-    answer = await ollama.chat(
+    encoded = base64.b64encode(files.read("images", img.stored_name)).decode()
+    answer = await llm.chat(
         settings.ollama_url,
         model,
         [{"role": "system", "content": system_prompt("image")}, {"role": "user", "content": body.question, "images": [encoded]}],

@@ -1,6 +1,9 @@
 # Qasim AI Assistant
 
-A private, offline AI workspace for Muhammad Qasim's Windows laptop. It looks and works like a modern chat assistant, but every model, chat, file and number stays on your own computer. No paid APIs, no API keys, no cloud.
+A personal AI workspace for Muhammad Qasim. It runs in two ways from the same code:
+
+- **Laptop (offline):** every model, chat, file and number stays on your own Windows computer, with Ollama. No API keys, no cloud.
+- **Live site (fast, free):** the same app on Vercel, using the free Groq API for chat, images and voice. It opens on any phone or computer, behind your own password. See [Live site](#live-site-vercel--groq).
 
 | Module | What it does |
 | --- | --- |
@@ -11,7 +14,7 @@ A private, offline AI workspace for Muhammad Qasim's Windows laptop. It looks an
 | Image Assistant | Describe photos, read screenshots, explain charts and diagrams. Turns on only when a vision model is installed. |
 | English Learning | Grammar correction, Roman Urdu to English translation, vocabulary, daily practice and role-play. |
 | AI Tools | Email writer, summarizer, paraphraser, translator, message reply and code explainer. |
-| Voice | Microphone button in every chat box: speak in English or Urdu and it is turned into text offline (Whisper). A speaker button on every answer reads it aloud with a Windows voice, or turn on auto-read. |
+| Voice | Microphone button in every chat box: speak in English or Urdu and it is turned into text (Whisper: offline on the laptop, Groq on the live site). A speaker button on every answer reads it aloud with a Windows voice, or turn on auto-read. |
 | Settings | Ollama status, installed models, which model each assistant uses, temperature, answer length, voice, theme, clear history. |
 
 ---
@@ -36,6 +39,66 @@ A private, offline AI workspace for Muhammad Qasim's Windows laptop. It looks an
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\scripts\stop.ps1
    ```
+
+---
+
+## Live site (Vercel + Groq)
+
+Laptop par 3B model CPU par chalta hai, is liye slow hai, aur Windows Smart App Control offline voice ko block kar deta hai. Live site in dono masail ka hal hai: Groq ke free models bohut tez hain aur Whisper bhi wahi chalata hai.
+
+**Kya badalta hai:** aap ke sawal, jo files aap AI se poochte hain, aur voice recordings Groq ko jaati hain. Chats aur files aap ke apne database (Supabase) mein save hoti hain. Site par password laga hota hai.
+
+### 1. Groq API key (free)
+
+1. https://console.groq.com kholein aur Google se sign in karein.
+2. Left side mein **API Keys** > **Create API Key** > naam likhein (jaise `qasim-ai`) > **Submit**.
+3. Key copy kar ke Notepad mein rakh lein. Ye dobara nahi dikhegi. Ise kisi chat mein paste na karein.
+
+### 2. Database (Supabase, free)
+
+Purana Supabase project bhi chalega. App apni tables `qa_` naam se banati hai, is liye doosri tables ko kuch nahi hota.
+
+1. https://supabase.com/dashboard kholein aur project select karein (ya **New project** banayein).
+2. Upar **Connect** button dabayein.
+3. **Transaction pooler** wala connection string copy karein. Ye kuch aisa hoga:
+   `postgresql://postgres.abcd1234:[YOUR-PASSWORD]@aws-0-ap-south-1.pooler.supabase.com:6543/postgres`
+4. `[YOUR-PASSWORD]` ki jagah apna database password likhein (brackets ke baghair). Password yaad na ho to **Project Settings** > **Database** > **Reset database password**. Sirf letters aur numbers wala password rakhein.
+
+Tables app khud bana leti hai, koi SQL chalane ki zaroorat nahi.
+
+### 3. Vercel par deploy
+
+1. https://vercel.com kholein aur GitHub se sign in karein.
+2. **Add New...** > **Project**.
+3. List mein `-qasim-ai-assistant-` ke saamne **Import** dabayein. Repo na dikhe to **Adjust GitHub App Permissions** se Vercel ko is repo ki ijazat dein.
+4. **Project Name** mein `qasim-ai` likhein. **Framework Preset** ko **Other** rehne dein; baaqi build settings `vercel.json` se khud aa jaati hain.
+5. **Environment Variables** kholein aur ye teen add karein:
+
+   | Name | Value |
+   | --- | --- |
+   | `GROQ_API_KEY` | Groq wali key |
+   | `DATABASE_URL` | Supabase wala connection string (password ke saath) |
+   | `APP_PASSWORD` | Site ka password jo aap login par likhenge |
+
+6. **Deploy** dabayein. 2 se 4 minute lagte hain. Phir **Visit** dabayein, password likhein aur app chalayein.
+
+Baad mein code update ho to Vercel khud naya deploy kar deta hai. Koi variable badlein to **Settings** > **Environment Variables** mein badal kar **Deployments** > aakhri deploy ke **...** > **Redeploy** dabayein.
+
+### Live site limits
+
+- Files: 4 MB tak (Vercel ki had). Voice: 2 minute tak ek recording.
+- Free Groq plan mein har minute aur har din ki had hai. Had poori ho to app batati hai; ek minute baad dobara try karein.
+- Documents mein keyword search hota hai (Groq embeddings nahi deta). Jawab phir bhi page number ke saath aate hain.
+- Free Supabase project ko ek hafta use na karein to wo pause ho jata hai. Phir Supabase dashboard mein project kholein aur **Restore** dabayein.
+- Groq kabhi kabhi purane models band kar deta hai. App khud chalta hua model use kar leti hai, aur Settings mein naya model chun sakte hain.
+
+| Setting | Default on the live site |
+| --- | --- |
+| General and Coding model | `openai/gpt-oss-120b` |
+| Vision model | `qwen/qwen3.8-27b` |
+| Voice | `whisper-large-v3-turbo` |
+
+Optional variables: `SECRET_KEY` (signs the login cookie; by default it comes from the password, so changing `APP_PASSWORD` logs every device out), `QASIM_GROQ_GENERAL_MODEL`, `QASIM_GROQ_CODING_MODEL`, `QASIM_GROQ_VISION_MODEL`.
 
 ---
 
@@ -153,6 +216,8 @@ Ollama (port 11434) ---- local models (qwen2.5:3b, ...)
 
 ## 7. Privacy and security
 
+On the laptop:
+
 - All AI runs in Ollama on your laptop. No analytics, no telemetry, no API keys.
 - Fonts are bundled in the app, so pages load nothing from the internet.
 - The backend only accepts requests from the local frontend (CORS limited to `localhost:5173`) and refuses an Ollama address that is not on this computer (unless you set `QASIM_ALLOW_REMOTE_OLLAMA=true`).
@@ -161,6 +226,13 @@ Ollama (port 11434) ---- local models (qwen2.5:3b, ...)
 - Model downloads always need your confirmation.
 
 Your personal data lives in the `data` folder. Back it up by copying that folder. It is excluded from Git.
+
+On the live site:
+
+- Every `/api` request needs a login. The password is checked in constant time, wrong passwords slow down and lock for 15 minutes after 10 tries, and the session cookie is signed, `HttpOnly`, `Secure` and `SameSite=Lax` (30 days).
+- Questions, files you ask about and voice recordings go to Groq. Chats and uploaded files are stored in your Postgres database, not on Vercel's disk.
+- API documentation pages (`/docs`) are switched off when a password is set.
+- Keys live only in Vercel's Environment Variables, never in the code.
 
 ## 8. Settings file (.env)
 

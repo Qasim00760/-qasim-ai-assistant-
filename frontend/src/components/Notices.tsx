@@ -5,7 +5,15 @@ import { Button, CopyCommand } from "./ui";
 
 /** Shown at the top of every page when the backend or Ollama is not reachable. */
 export function ConnectionBanner() {
-  const { backendUp, health, refreshModels } = useApp();
+  const { backendUp, health, refreshModels, cloud } = useApp();
+  if (backendUp === false && !isLocalPage()) {
+    return (
+      <div className="flex items-start gap-3 border-b border-red-200 bg-red-50 px-4 py-2.5 text-[13px] text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
+        <WifiOff className="mt-0.5 size-4 shrink-0" />
+        <span>The server is not answering right now. The page reconnects by itself.</span>
+      </div>
+    );
+  }
   if (backendUp === false) {
     return (
       <div className="flex items-start gap-3 border-b border-red-200 bg-red-50 px-4 py-2.5 text-[13px] text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
@@ -13,6 +21,29 @@ export function ConnectionBanner() {
         <span>
           The backend is not running. Open PowerShell in the project folder and run <CopyCommand command=".\scripts\start.ps1" />
         </span>
+      </div>
+    );
+  }
+  if (health && cloud && !health.ollama.connected) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+        <PlugZap className="size-4 shrink-0" />
+        <span className="flex-1">Groq is not reachable: {health.ollama.error || "unknown error"}</span>
+        <Button size="sm" variant="secondary" onClick={() => refreshModels(true)}>
+          <RefreshCw className="size-3.5" /> Check again
+        </Button>
+      </div>
+    );
+  }
+  if (health?.warnings?.length) {
+    return (
+      <div className="flex items-start gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+        <div className="space-y-1">
+          {health.warnings.map((w) => (
+            <p key={w}>{w}</p>
+          ))}
+        </div>
       </div>
     );
   }
@@ -32,6 +63,10 @@ export function ConnectionBanner() {
   return null;
 }
 
+function isLocalPage(): boolean {
+  return ["localhost", "127.0.0.1"].includes(window.location.hostname);
+}
+
 /** Turns a backend error into a helpful message with the right next step. */
 export function ErrorNotice({
   error,
@@ -42,6 +77,7 @@ export function ErrorNotice({
   onUseModel?: (model: string) => void;
   onDismiss?: () => void;
 }) {
+  const { cloud } = useApp();
   const install = error.details?.install_command;
   const alt = error.details?.alternative;
   return (
@@ -49,7 +85,7 @@ export function ErrorNotice({
       <div className="flex gap-3">
         <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
         <div className="min-w-0 flex-1 space-y-2">
-          <p className="font-medium">{titleFor(error.code)}</p>
+          <p className="font-medium">{titleFor(error.code, cloud)}</p>
           <p className="text-amber-900/90 dark:text-amber-200/90">{error.message}</p>
           {install && (
             <p>
@@ -79,10 +115,22 @@ export function ErrorNotice({
   );
 }
 
-function titleFor(code: string): string {
+function titleFor(code: string, cloud: boolean): string {
   switch (code) {
     case "model_missing":
-      return "Model not installed";
+      return cloud ? "Model not available" : "Model not installed";
+    case "rate_limited":
+      return "Free limit reached for now";
+    case "provider_auth":
+    case "provider_not_configured":
+      return "Groq is not set up";
+    case "provider_unavailable":
+    case "provider_timeout":
+      return "Groq is not answering";
+    case "too_long":
+      return "Too long for the model";
+    case "file_too_large":
+      return "File too large";
     case "vision_unavailable":
       return "Image analysis needs a vision model";
     case "ollama_unavailable":

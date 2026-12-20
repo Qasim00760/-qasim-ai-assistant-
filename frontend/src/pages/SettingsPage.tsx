@@ -1,4 +1,4 @@
-import { Download, Eye, FileSearch, Info, Mic, Moon, RefreshCw, Settings, Sun, Trash2, Volume2 } from "lucide-react";
+import { Download, Eye, FileSearch, Info, LogOut, Mic, Moon, RefreshCw, Settings, Sun, Trash2, Volume2 } from "lucide-react";
 import { setSpeechPrefs, speak, speechSupported, stopSpeaking, useLocalVoices, useSpeechPrefs } from "../hooks/useSpeech";
 import { useEffect, useState, type ReactNode } from "react";
 import { Badge, Button, Card, ConfirmDialog, CopyCommand, Field, inputClass, Modal, Spinner } from "../components/ui";
@@ -21,7 +21,8 @@ function Section({ title, description, children, action }: { title: string; desc
 }
 
 export function SettingsPage() {
-  const { health, models, refreshModels, modelsLoading, theme, setTheme, notify, refreshConversations } = useApp();
+  const { health, models, refreshModels, modelsLoading, theme, setTheme, notify, refreshConversations, cloud } = useApp();
+  const [loginRequired, setLoginRequired] = useState(false);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [draft, setDraft] = useState<AppSettings | null>(null);
   const [saving, setSaving] = useState(false);
@@ -35,6 +36,7 @@ export function SettingsPage() {
       setDraft(s);
     });
     api.about().then(setAbout).catch(() => undefined);
+    api.authStatus().then((a) => setLoginRequired(a.required)).catch(() => undefined);
   }, []);
 
   const dirty = JSON.stringify(settings) !== JSON.stringify(draft);
@@ -68,7 +70,7 @@ export function SettingsPage() {
     return (
       <select className={inputClass} value={value} onChange={(e) => set(key, e.target.value)}>
         {allowAuto !== undefined && <option value="">{allowAuto}</option>}
-        {value && !known && <option value={value}>{value} (not installed)</option>}
+        {value && !known && <option value={value}>{value} ({cloud ? "not available" : "not installed"})</option>}
         {list.map((m) => (
           <option key={m.name} value={m.name}>
             {m.name}
@@ -104,6 +106,21 @@ export function SettingsPage() {
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-5xl p-4 sm:p-8">
+          {cloud ? (
+            <Section title="AI engine" description="The live site uses free cloud models from Groq, so answers are fast on any device.">
+              <Card className="p-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className={cx("size-2.5 rounded-full", health?.ollama.connected ? "bg-emerald-500" : "bg-red-500")} />
+                  <span className="text-sm font-medium">{health?.ollama.connected ? "Connected to Groq" : "Groq not reachable"}</span>
+                  <Button size="sm" className="ml-auto" onClick={() => refreshModels(true)} loading={modelsLoading}>
+                    <RefreshCw className="size-3.5" /> Refresh models
+                  </Button>
+                </div>
+                {!health?.ollama.connected && health?.ollama.error && <p className="mt-2 text-[13px] text-zinc-500">{health.ollama.error}</p>}
+                <p className="mt-3 text-xs text-zinc-500">Your questions, the files you ask about and voice recordings are sent to Groq to get answers. Chats are saved in your own database.</p>
+              </Card>
+            </Section>
+          ) : (
           <Section title="Ollama connection" description="Ollama runs the AI models on this laptop. The app only connects to Ollama on this computer.">
             <Card className="p-4">
               <div className="flex flex-wrap items-center gap-3">
@@ -121,8 +138,9 @@ export function SettingsPage() {
               </div>
             </Card>
           </Section>
+          )}
 
-          <Section title="Models" description="Choose which installed model each assistant uses. Nothing is downloaded without your confirmation.">
+          <Section title="Models" description={cloud ? "Choose which Groq model each assistant uses. If Groq retires a model, the app switches to a working one." : "Choose which installed model each assistant uses. Nothing is downloaded without your confirmation."}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="General model" hint="General, Data, PDF, English and AI Tools">
                 {modelSelect("general_model", chatModels)}
@@ -133,18 +151,20 @@ export function SettingsPage() {
               <Field label="Vision model" hint="Image Assistant. Only models that can see images are listed.">
                 {modelSelect("vision_model", visionModels, "Automatic (first installed vision model)")}
               </Field>
-              <Field label="Embedding model" hint="Meaning-based search in documents">
-                {modelSelect("embedding_model", embedModels)}
-              </Field>
+              {!cloud && (
+                <Field label="Embedding model" hint="Meaning-based search in documents">
+                  {modelSelect("embedding_model", embedModels)}
+                </Field>
+              )}
             </div>
 
             <Card className="mt-6 overflow-hidden">
               <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
-                <h3 className="text-[13px] font-semibold">Installed models</h3>
-                <span className="text-xs text-zinc-500">{models ? `${models.models.length} installed` : ""}{models && models.free_disk_gb >= 0 ? `, ${models.free_disk_gb} GB free disk` : ""}</span>
+                <h3 className="text-[13px] font-semibold">{cloud ? "Available models" : "Installed models"}</h3>
+                <span className="text-xs text-zinc-500">{models ? `${models.models.length} ${cloud ? "available" : "installed"}` : ""}{models && models.free_disk_gb >= 0 ? `, ${models.free_disk_gb} GB free disk` : ""}</span>
               </div>
               {!models?.connected ? (
-                <p className="p-4 text-[13px] text-zinc-500">Connect to Ollama to see installed models.</p>
+                <p className="p-4 text-[13px] text-zinc-500">{cloud ? "Groq is not reachable right now." : "Connect to Ollama to see installed models."}</p>
               ) : models.models.length === 0 ? (
                 <p className="p-4 text-[13px] text-zinc-500">
                   No models installed yet. Start with <CopyCommand command="ollama pull qwen2.5:3b" />
@@ -155,7 +175,7 @@ export function SettingsPage() {
                     <li key={m.name} className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-[13px]">
                       <span className="font-mono font-medium">{m.name}</span>
                       <span className="text-xs text-zinc-400">
-                        {[m.parameter_size, m.quantization, formatBytes(m.size_bytes)].filter(Boolean).join(" · ")}
+                        {[m.parameter_size, m.quantization, m.size_bytes ? formatBytes(m.size_bytes) : null].filter(Boolean).join(" · ")}
                       </span>
                       <span className="ml-auto flex gap-1">
                         {m.capabilities.chat && <Badge>Chat</Badge>}
@@ -177,6 +197,7 @@ export function SettingsPage() {
               )}
             </Card>
 
+            {!cloud && (
             <Card className="mt-4 overflow-hidden">
               <div className="border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
                 <h3 className="text-[13px] font-semibold">Recommended for your laptop (CPU only, 16 GB RAM)</h3>
@@ -203,9 +224,10 @@ export function SettingsPage() {
                 ))}
               </ul>
             </Card>
+            )}
           </Section>
 
-          <Section title="Answer settings" description="Smaller values are faster on a laptop CPU.">
+          <Section title="Answer settings" description={cloud ? "The free Groq plan limits words per minute, so very long answers or contexts can hit the limit sooner." : "Smaller values are faster on a laptop CPU."}>
             <div className="grid gap-5 sm:grid-cols-2">
               <Field label={`Temperature: ${draft.temperature.toFixed(1)}`} hint="Low = focused and consistent. High = more creative.">
                 <input type="range" min={0} max={1.5} step={0.1} value={draft.temperature} onChange={(e) => set("temperature", Number(e.target.value))} className="w-full accent-zinc-900 dark:accent-white" />
@@ -213,9 +235,9 @@ export function SettingsPage() {
               <Field label="Maximum answer length (tokens)" hint="About 750 English words per 1000 tokens. 64 to 8192.">
                 <input type="number" min={64} max={8192} step={64} className={inputClass} value={draft.max_tokens} onChange={(e) => set("max_tokens", Number(e.target.value))} />
               </Field>
-              <Field label="Context length (tokens)" hint="How much text the model reads at once. 4096 is a good balance for 16 GB RAM; 8192 uses more memory.">
+              <Field label="Context length (tokens)" hint={cloud ? "How much text the model reads at once, including documents. 8192 fits the free plan well." : "How much text the model reads at once. 4096 is a good balance for 16 GB RAM; 8192 uses more memory."}>
                 <select className={inputClass} value={draft.context_length} onChange={(e) => set("context_length", Number(e.target.value))}>
-                  {[2048, 4096, 8192, 16384].map((n) => (
+                  {(cloud ? [4096, 8192, 16384, 32768] : [2048, 4096, 8192, 16384]).map((n) => (
                     <option key={n} value={n}>
                       {n}
                     </option>
@@ -225,9 +247,11 @@ export function SettingsPage() {
               <Field label="Earlier messages to remember" hint="How many previous messages are sent with each question.">
                 <input type="number" min={2} max={100} className={inputClass} value={draft.history_messages} onChange={(e) => set("history_messages", Number(e.target.value))} />
               </Field>
-              <Field label="Keep model in memory" hint="After an answer, Ollama keeps the model loaded this long (for example 5m). Use 0 to free memory at once.">
-                <input className={inputClass} value={draft.keep_alive} onChange={(e) => set("keep_alive", e.target.value)} />
-              </Field>
+              {!cloud && (
+                <Field label="Keep model in memory" hint="After an answer, Ollama keeps the model loaded this long (for example 5m). Use 0 to free memory at once.">
+                  <input className={inputClass} value={draft.keep_alive} onChange={(e) => set("keep_alive", e.target.value)} />
+                </Field>
+              )}
             </div>
             <Button size="sm" variant="ghost" className="mt-4" onClick={async () => {
               const s = await api.resetSettings();
@@ -239,7 +263,7 @@ export function SettingsPage() {
             </Button>
           </Section>
 
-          <VoiceSection draft={draft} set={set} />
+          <VoiceSection draft={draft} set={set} cloud={cloud} />
 
           <Section title="Appearance">
             <div className="inline-flex rounded-lg border border-zinc-200 p-1 dark:border-zinc-800">
@@ -256,7 +280,7 @@ export function SettingsPage() {
             </div>
           </Section>
 
-          <Section title="Chat history" description="Chats are stored in a SQLite database on this computer.">
+          <Section title="Chat history" description={cloud ? "Chats are stored in your own online database." : "Chats are stored in a SQLite database on this computer."}>
             <Button variant="danger" onClick={() => setConfirmClear(true)}>
               <Trash2 className="size-4" /> Clear all chat history
             </Button>
@@ -268,26 +292,41 @@ export function SettingsPage() {
                 <Info className="size-4 text-zinc-400" /> Qasim AI Assistant {about?.version && `v${about.version}`}
               </div>
               <p className="text-zinc-500">{about?.privacy}</p>
-              {about && (
+              {about && !cloud && (
                 <p className="text-zinc-500">
                   Data folder: <span className="font-mono text-xs">{about.data_folder}</span>
                 </p>
               )}
-              <p className="text-zinc-500">
-                API documentation:{" "}
-                <a className="underline" href="http://localhost:8000/docs" target="_blank" rel="noreferrer">
-                  http://localhost:8000/docs
-                </a>
-              </p>
+              {!cloud && (
+                <p className="text-zinc-500">
+                  API documentation:{" "}
+                  <a className="underline" href="http://localhost:8000/docs" target="_blank" rel="noreferrer">
+                    http://localhost:8000/docs
+                  </a>
+                </p>
+              )}
             </Card>
           </Section>
+
+          {loginRequired && (
+            <Section title="Account" description="Log out on a shared or borrowed device.">
+              <Button
+                onClick={async () => {
+                  await api.logout().catch(() => undefined);
+                  window.location.reload();
+                }}
+              >
+                <LogOut className="size-4" /> Log out
+              </Button>
+            </Section>
+          )}
         </div>
       </div>
 
       <ConfirmDialog
         open={confirmClear}
         title="Delete all chat history?"
-        message="Every conversation and message will be deleted from this computer. Documents and datasets are kept. This cannot be undone."
+        message={`Every conversation and message will be deleted from ${cloud ? "your database" : "this computer"}. Documents and datasets are kept. This cannot be undone.`}
         confirmLabel="Delete everything"
         danger
         onClose={() => setConfirmClear(false)}
@@ -416,7 +455,7 @@ function PullDialog({ target, freeGb, onClose, onDone }: { target: RecommendedMo
   );
 }
 
-function VoiceSection({ draft, set }: { draft: AppSettings; set: <K extends keyof AppSettings>(k: K, v: AppSettings[K]) => void }) {
+function VoiceSection({ draft, set, cloud }: { draft: AppSettings; set: <K extends keyof AppSettings>(k: K, v: AppSettings[K]) => void; cloud: boolean }) {
   const { voice, refreshVoice, notify } = useApp();
   const prefs = useSpeechPrefs();
   const voices = useLocalVoices();
@@ -438,7 +477,7 @@ function VoiceSection({ draft, set }: { draft: AppSettings; set: <K extends keyo
   const downloading = voice?.download.state === "downloading";
 
   return (
-    <Section title="Voice" description="Speak instead of typing, and hear answers read aloud. Everything stays on this laptop.">
+    <Section title="Voice" description={cloud ? "Speak instead of typing, and hear answers read aloud. Speech is turned into text by Groq Whisper." : "Speak instead of typing, and hear answers read aloud. Everything stays on this laptop."}>
       <Card className="p-4">
         <div className="flex items-center gap-2 text-sm font-medium">
           <Mic className="size-4 text-zinc-400" /> Voice input (speech to text with Whisper)
@@ -447,6 +486,24 @@ function VoiceSection({ draft, set }: { draft: AppSettings; set: <K extends keyo
           <p className="mt-2 text-[13px] text-zinc-500">Checking...</p>
         ) : !voice.available ? (
           <p className="mt-2 text-[13px] text-red-600 dark:text-red-400">{voice.error}</p>
+        ) : voice.cloud ? (
+          <>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <Field label="Speech model" hint="Runs on Groq, nothing to download.">
+                <input className={inputClass} value={voice.engine || "Whisper"} readOnly />
+              </Field>
+              <Field label="Language you speak" hint="Urdu speech is written in Urdu script; the assistant understands it.">
+                <select className={inputClass} value={draft.voice_language} onChange={(e) => set("voice_language", e.target.value as AppSettings["voice_language"])}>
+                  <option value="auto">Detect automatically</option>
+                  <option value="en">English</option>
+                  <option value="ur">Urdu</option>
+                </select>
+              </Field>
+            </div>
+            <p className="mt-3 text-xs text-zinc-500">
+              Recordings can be up to {Math.round((voice.max_seconds || 120) / 60)} minutes. Changed the language? Press Save changes at the top. The microphone button is in every chat box.
+            </p>
+          </>
         ) : (
           <>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -488,7 +545,7 @@ function VoiceSection({ draft, set }: { draft: AppSettings; set: <K extends keyo
 
       <Card className="mt-4 p-4">
         <div className="flex items-center gap-2 text-sm font-medium">
-          <Volume2 className="size-4 text-zinc-400" /> Read answers aloud (Windows voices)
+          <Volume2 className="size-4 text-zinc-400" /> Read answers aloud ({cloud ? "voices on this device" : "Windows voices"})
         </div>
         {!speechSupported ? (
           <p className="mt-2 text-[13px] text-zinc-500">This browser cannot read text aloud. Use Microsoft Edge or Google Chrome.</p>

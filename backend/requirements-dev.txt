@@ -1,2 +1,4 @@
 -r requirements.txt
 pytest>=8,<10
+# live-site tests (tests_cloud) need a Postgres driver
+psycopg[binary]>=3.2,<4

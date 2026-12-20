@@ -18,7 +18,7 @@ from app.database.session import SessionLocal
 from app.models import Conversation, Dataset, Document, ImageFile, Message
 from app.schemas.chat import ChatRequest
 from app.schemas.settings import AppSettings
-from app.services import data_analysis, documents, files, models_service, ollama, prompts
+from app.services import data_analysis, documents, files, llm, models_service, prompts
 from app.services.settings_service import load_settings
 
 log = logging.getLogger("chat")
@@ -56,7 +56,7 @@ def _load_images(db: Session, image_ids: list[str]) -> list[str]:
         img = db.get(ImageFile, iid)
         if not img:
             raise NotFoundError("Image not found. Please upload it again.")
-        encoded.append(base64.b64encode(files.path_for("images", img.stored_name).read_bytes()).decode())
+        encoded.append(base64.b64encode(files.read("images", img.stored_name)).decode())
     return encoded
 
 
@@ -161,7 +161,7 @@ async def prepare(db: Session, req: ChatRequest) -> PreparedTurn:
         ds = db.get(Dataset, ds_id)
         if not ds:
             raise NotFoundError("Dataset not found")
-        df = data_analysis.get_frame(ds.id, files.path_for("datasets", ds.stored_name), ds.file_type, ds.sheet_name)
+        df = data_analysis.get_frame(ds.id, lambda: files.read("datasets", ds.stored_name), ds.file_type, ds.sheet_name)
         prof = data_analysis.profile(df)
         context_note = "Dataset profile computed with pandas:\n" + data_analysis.llm_context(ds.filename, df, prof, max_chars=int(budget * 0.45))
 
@@ -239,7 +239,7 @@ async def stream_turn(turn: PreparedTurn, temperature: float | None) -> AsyncIte
     status = "complete"
     stats: dict = {}
     try:
-        stream = ollama.chat_stream(
+        stream = llm.chat_stream(
             settings.ollama_url,
             turn.model,
             turn.messages,
@@ -284,7 +284,7 @@ async def stream_turn(turn: PreparedTurn, temperature: float | None) -> AsyncIte
 async def stream_tool(settings: AppSettings, model: str, system: str, user_input: str) -> AsyncIterator[str]:
     yield sse("meta", {"model": model})
     try:
-        stream = ollama.chat_stream(
+        stream = llm.chat_stream(
             settings.ollama_url,
             model,
             [{"role": "system", "content": system}, {"role": "user", "content": user_input}],

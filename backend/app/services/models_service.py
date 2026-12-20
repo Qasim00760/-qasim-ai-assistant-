@@ -9,7 +9,7 @@ from pathlib import Path
 
 from app.core.errors import AppError, ModelMissingError
 from app.schemas.settings import AppSettings
-from app.services import ollama
+from app.services import llm, ollama
 
 # Sizes are approximate download sizes of the default (Q4) builds.
 RECOMMENDED_MODELS = [
@@ -36,6 +36,8 @@ CACHE_SECONDS = 10
 
 def normalize(name: str) -> str:
     name = (name or "").strip()
+    if llm.is_cloud():
+        return name
     if name and ":" not in name.split("/")[-1]:
         name += ":latest"
     return name
@@ -52,7 +54,12 @@ async def inventory(settings: AppSettings, refresh: bool = False) -> list[dict]:
     ):
         return _inventory_cache["data"]
     if refresh:
-        ollama.clear_show_cache()
+        llm.clear_show_cache()
+
+    if llm.is_cloud():
+        models = await _groq_inventory()
+        _inventory_cache.update({"at": now, "url": settings.ollama_url, "data": models})
+        return models
 
     raw = await ollama.list_models(settings.ollama_url)
     models = []
@@ -77,6 +84,50 @@ async def inventory(settings: AppSettings, refresh: bool = False) -> list[dict]:
     models.sort(key=lambda x: x["name"])
     _inventory_cache.update({"at": now, "url": settings.ollama_url, "data": models})
     return models
+
+
+async def _groq_inventory() -> list[dict]:
+    from app.services import groq
+
+    out = []
+    for m in await groq.list_models():
+        name = m.get("id")
+        if not name:
+            continue
+        caps = groq.detect_capabilities(name)
+        if not caps["chat"]:
+            continue  # speech and safety models are not chat models
+        out.append(
+            {
+                "name": name,
+                "size_bytes": 0,
+                "modified_at": None,
+                "family": m.get("owned_by"),
+                "parameter_size": None,
+                "quantization": None,
+                "context_window": m.get("context_window"),
+                "capabilities": caps,
+            }
+        )
+    out.sort(key=lambda x: x["name"])
+    return out
+
+
+# Used on the live site when a chosen model has been retired by Groq
+GROQ_FALLBACK = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+
+
+def _groq_pick(models: list[dict], wanted: list[str], need: str | None = None) -> dict | None:
+    for name in wanted:
+        if not name:
+            continue
+        m = find(models, name)
+        if m and (need is None or m["capabilities"].get(need)):
+            return m
+    for m in models:
+        if need is None or m["capabilities"].get(need):
+            return m
+    return None
 
 
 def invalidate_inventory() -> None:
@@ -110,6 +161,12 @@ def pick_embedding_model(models: list[dict], settings: AppSettings) -> dict | No
 
 
 def vision_unavailable_error() -> AppError:
+    if llm.is_cloud():
+        return AppError(
+            "No image-reading model is available on Groq right now. Choose a vision model in Settings, or try again later.",
+            code="vision_unavailable",
+            status_code=409,
+        )
     return AppError(
         "No vision model is installed, so images cannot be analyzed yet. A text model cannot see images. "
         "Install a small vision model with: ollama pull moondream  (about 1.7 GB), then press Refresh models.",
@@ -124,6 +181,9 @@ async def resolve_model(settings: AppSettings, mode: str, requested: str | None,
     role = MODE_ROLE.get(mode, "general")
     if needs_vision:
         role = "vision"
+
+    if llm.is_cloud():
+        return _resolve_groq(models, settings, role, requested)
 
     if requested:
         m = find(models, requested)
@@ -173,3 +233,24 @@ def free_disk_gb() -> float:
         return round(shutil.disk_usage(probe).free / 1024**3, 1)
     except OSError:
         return -1.0
+
+
+def _resolve_groq(models: list[dict], settings: AppSettings, role: str, requested: str | None) -> str:
+    from app.core.config import get_settings
+
+    env = get_settings()
+    if role == "vision":
+        m = _groq_pick(models, [requested or "", settings.vision_model, env.groq_vision_model], need="vision")
+        if not m:
+            raise vision_unavailable_error()
+        return m["name"]
+    if requested:
+        m = find(models, requested)
+        if not m:
+            raise AppError(f"Groq does not offer '{requested}'. Choose another model.", code="model_missing", status_code=409)
+        return m["name"]
+    first = settings.coding_model if role == "coding" else settings.general_model
+    m = _groq_pick(models, [first, settings.general_model, *GROQ_FALLBACK])
+    if not m:
+        raise AppError("Groq returned no chat models. Try again in a minute.", code="provider_error", status_code=502)
+    return m["name"]

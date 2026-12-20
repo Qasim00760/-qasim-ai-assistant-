@@ -5,7 +5,10 @@ from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, LargeBinary, 
 from sqlalchemy.types import TypeDecorator
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.config import get_settings
 from app.database.session import Base
+
+T = get_settings().tables  # table name prefix ("qa_" on the live site's Postgres)
 
 
 def _uuid() -> str:
@@ -34,7 +37,7 @@ class UTCDateTime(TypeDecorator):
 
 
 class Conversation(Base):
-    __tablename__ = "conversations"
+    __tablename__ = f"{T}conversations"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
     title: Mapped[str] = mapped_column(String(200), default="New chat")
@@ -51,10 +54,10 @@ class Conversation(Base):
 
 
 class Message(Base):
-    __tablename__ = "messages"
+    __tablename__ = f"{T}messages"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
-    conversation_id: Mapped[str] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey(f"{T}conversations.id", ondelete="CASCADE"), index=True)
     role: Mapped[str] = mapped_column(String(16))  # user | assistant
     content: Mapped[str] = mapped_column(Text, default="")
     model: Mapped[str | None] = mapped_column(String(120), nullable=True)
@@ -67,7 +70,7 @@ class Message(Base):
 
 
 class Document(Base):
-    __tablename__ = "documents"
+    __tablename__ = f"{T}documents"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
     filename: Mapped[str] = mapped_column(String(255))
@@ -91,10 +94,10 @@ class Document(Base):
 
 
 class DocumentChunk(Base):
-    __tablename__ = "document_chunks"
+    __tablename__ = f"{T}document_chunks"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
+    document_id: Mapped[str] = mapped_column(ForeignKey(f"{T}documents.id", ondelete="CASCADE"), index=True)
     chunk_index: Mapped[int] = mapped_column(Integer)
     page: Mapped[int | None] = mapped_column(Integer, nullable=True)
     text: Mapped[str] = mapped_column(Text)
@@ -105,7 +108,7 @@ class DocumentChunk(Base):
 
 
 class Dataset(Base):
-    __tablename__ = "datasets"
+    __tablename__ = f"{T}datasets"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
     filename: Mapped[str] = mapped_column(String(255))
@@ -119,7 +122,7 @@ class Dataset(Base):
 
 
 class ImageFile(Base):
-    __tablename__ = "images"
+    __tablename__ = f"{T}images"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
     filename: Mapped[str] = mapped_column(String(255))
@@ -132,7 +135,18 @@ class ImageFile(Base):
 
 
 class Setting(Base):
-    __tablename__ = "settings"
+    __tablename__ = f"{T}settings"
 
     key: Mapped[str] = mapped_column(String(60), primary_key=True)
     value: Mapped[dict] = mapped_column(JSON)
+
+
+class StoredFile(Base):
+    """Uploaded file bytes, used on the live site where the server disk is not permanent."""
+
+    __tablename__ = f"{T}files"
+
+    name: Mapped[str] = mapped_column(String(80), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=_now)

@@ -14,6 +14,14 @@ import type {
   VoiceStatus,
 } from "../types";
 
+const LOCAL = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+const BACKEND_DOWN = LOCAL
+  ? "The backend is not answering. Make sure it is running (scripts\\start.ps1)."
+  : "The server is not answering right now. Wait a moment and try again.";
+const CANNOT_REACH = LOCAL
+  ? "Cannot reach the backend at http://localhost:8000. Start it with scripts\\start.ps1."
+  : "Cannot reach the server. Check your internet connection and try again.";
+
 /** Error thrown for any non-2xx answer from the backend. Keeps the backend's error code. */
 export class ApiError extends Error {
   code: string;
@@ -27,16 +35,20 @@ export class ApiError extends Error {
   }
 }
 
+/** Fired when the live site asks for the password again (expired or missing login). */
+export const AUTH_EVENT = "qasim:auth-required";
+
 async function parseError(res: Response): Promise<ApiError> {
   try {
     const data = await res.json();
+    if (data?.error?.code === "auth_required") window.dispatchEvent(new Event(AUTH_EVENT));
     if (data?.error) return new ApiError(data.error, res.status);
     if (data?.detail) return new ApiError({ code: "error", message: String(data.detail) }, res.status);
   } catch {
     /* not JSON */
   }
   if (res.status === 502 || res.status === 504 || res.status === 500) {
-    return new ApiError({ code: "backend_unavailable", message: "The backend is not answering. Make sure it is running (scripts\\start.ps1)." }, res.status);
+    return new ApiError({ code: "backend_unavailable", message: BACKEND_DOWN }, res.status);
   }
   return new ApiError({ code: "http_error", message: `Request failed (${res.status})` }, res.status);
 }
@@ -49,7 +61,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       headers: init.body instanceof FormData ? init.headers : { "Content-Type": "application/json", ...(init.headers || {}) },
     });
   } catch {
-    throw new ApiError({ code: "backend_unavailable", message: "Cannot reach the backend at http://localhost:8000. Start it with scripts\\start.ps1." }, 0);
+    throw new ApiError({ code: "backend_unavailable", message: CANNOT_REACH }, 0);
   }
   if (!res.ok) throw await parseError(res);
   if (res.status === 204) return undefined as T;
@@ -58,7 +70,15 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const json = (body: unknown) => JSON.stringify(body);
 
+export interface AuthStatus {
+  required: boolean;
+  authenticated: boolean;
+}
+
 export const api = {
+  authStatus: () => request<AuthStatus>("/auth/status"),
+  login: (password: string) => request<AuthStatus>("/auth/login", { method: "POST", body: json({ password }) }),
+  logout: () => request<AuthStatus>("/auth/logout", { method: "POST" }),
   health: () => request<Health>("/health"),
   models: (refresh = false) => request<ModelsResponse>(`/models${refresh ? "?refresh=true" : ""}`),
 
@@ -66,7 +86,7 @@ export const api = {
   saveSettings: (s: Partial<AppSettings>) => request<AppSettings>("/settings", { method: "POST", body: json(s) }),
   resetSettings: () => request<AppSettings>("/settings/reset", { method: "POST" }),
   clearHistory: () => request<{ deleted_conversations: number }>("/history", { method: "DELETE" }),
-  about: () => request<{ name: string; version: string; data_folder: string; database: string; privacy: string }>("/about"),
+  about: () => request<{ name: string; version: string; provider?: string; data_folder: string; database: string; privacy: string }>("/about"),
 
   conversations: (q?: string) => request<Conversation[]>(`/conversations${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   conversation: (id: string) => request<ConversationDetail>(`/conversations/${id}`),
@@ -123,7 +143,7 @@ export async function postStream(path: string, body: unknown, handlers: StreamHa
     res = await fetch(`/api${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: json(body), signal });
   } catch (err) {
     if ((err as Error).name === "AbortError") throw err;
-    throw new ApiError({ code: "backend_unavailable", message: "Cannot reach the backend at http://localhost:8000. Start it with scripts\\start.ps1." }, 0);
+    throw new ApiError({ code: "backend_unavailable", message: CANNOT_REACH }, 0);
   }
   if (!res.ok) throw await parseError(res);
   if (!res.body) throw new ApiError({ code: "stream_error", message: "No response stream." }, 0);

@@ -1,0 +1,12 @@
+# Keep the live-site upload small: only what Vercel needs to build and run
+data/
+backend/.venv/
+backend/tests/
+backend/tests_cloud/
+backend/data/
+frontend/node_modules/
+frontend/dist/
+docs/
+scripts/
+*.bat
+*.ps1

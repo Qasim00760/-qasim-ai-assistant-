@@ -11,6 +11,8 @@ interface AppState {
   setTheme: (t: Theme) => void;
   health: Health | null;
   backendUp: boolean | null;
+  /** true on the live site (Groq), false on the laptop (Ollama) */
+  cloud: boolean;
   models: ModelsResponse | null;
   refreshModels: (hard?: boolean) => Promise<void>;
   modelsLoading: boolean;
@@ -111,6 +113,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setTheme,
       health,
       backendUp,
+      cloud: health?.provider === "groq",
       models,
       refreshModels,
       modelsLoading,

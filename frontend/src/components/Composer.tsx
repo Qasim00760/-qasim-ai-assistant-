@@ -1,5 +1,6 @@
 import { ArrowUp, ImagePlus, Loader2, Mic, Paperclip, Square, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useApp } from "../context/AppContext";
 import { cx } from "../utils/format";
 import { IconButton } from "./ui";
 
@@ -53,6 +54,7 @@ export function Composer({
   appendText?: { text: string; nonce: number };
   voice?: VoiceControls;
 }) {
+  const { cloud } = useApp();
   const [text, setText] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -219,7 +221,7 @@ export function Composer({
         </div>
       </div>
       {footer ?? (
-        <p className="mt-2 text-center text-[11px] text-zinc-400">Runs locally with Ollama. Answers can be wrong, so check important facts.</p>
+        <p className="mt-2 text-center text-[11px] text-zinc-400">{cloud ? "Powered by Groq." : "Runs locally with Ollama."} Answers can be wrong, so check important facts.</p>
       )}
     </div>
   );

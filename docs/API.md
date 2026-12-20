@@ -1,6 +1,6 @@
 # Qasim AI Assistant API
 
-Base URL: `http://localhost:8000`. Interactive documentation with "Try it out" buttons: **http://localhost:8000/docs** (Swagger) and http://localhost:8000/redoc.
+Base URL: `http://localhost:8000` on the laptop, or your Vercel address on the live site (same paths). On the laptop, interactive documentation with "Try it out" buttons: **http://localhost:8000/docs** (Swagger) and http://localhost:8000/redoc.
 
 All errors use one shape, so the frontend can show the right help:
 
@@ -11,11 +11,23 @@ All errors use one shape, so the frontend can show the right help:
 
 Common codes: `ollama_unavailable` (503), `model_missing` (409), `vision_unavailable` (409), `out_of_memory` (507), `ollama_timeout` (504), `file_too_large` (413), `unsupported_file` (415), `invalid_file` (400), `validation_error` (422), `confirmation_required` (428), `not_found` (404).
 
+On the live site (`GROQ_API_KEY` set) the same endpoints use Groq instead of Ollama, and extra codes can appear: `rate_limited` (429, free Groq limit reached), `provider_auth` (502, Groq refused the key), `provider_not_configured` (503, no key), `provider_unavailable` (503), `provider_timeout` (504), `too_long` (413), `auth_required` (401, log in first).
+
+## Login (live site)
+
+When `APP_PASSWORD` is set, every `/api` route except these three needs the `qa_session` cookie. On the laptop no password is set and these report `required: false`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/auth/status` | `{"required": true, "authenticated": false}` |
+| POST | `/api/auth/login` | `{"password": "..."}` sets a signed, HttpOnly cookie for 30 days. Wrong password: 401 `wrong_password`; 10 wrong tries in 15 minutes: 429 `too_many_attempts` |
+| POST | `/api/auth/logout` | Removes the cookie |
+
 ## System and models
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/health` | Backend status and Ollama connection (URL, version, error) |
+| GET | `/api/health` | Backend status, `provider` (`ollama` or `groq`), AI engine connection (URL, version, error) and setup `warnings` on the live site |
 | GET | `/api/models?refresh=true` | Installed models with detected abilities (chat, vision, embedding, coding), which model each assistant uses and whether it is installed, recommended models, free disk space |
 | POST | `/api/models/pull` | `{"name": "moondream", "confirm": true}` downloads a model through Ollama. Refuses without `confirm`, refuses installed models, checks disk space. Streams `progress` / `done` / `error` events |
 

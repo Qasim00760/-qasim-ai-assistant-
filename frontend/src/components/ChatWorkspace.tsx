@@ -55,7 +55,7 @@ const DOC_ACCEPT = ".pdf,.docx,.txt,.csv,.xlsx";
 export function ChatWorkspace(props: Props) {
   const { mode, conversationId, context } = props;
   const navigate = useNavigate();
-  const { refreshConversations, models, notify, voice, refreshVoice } = useApp();
+  const { refreshConversations, models, notify, voice, refreshVoice, cloud } = useApp();
   const [model, setModel] = useState<string | null>(null);
   const [images, setImages] = useState<ImageItem[]>([]);
   const [docs, setDocs] = useState<Pick<DocumentItem, "id" | "filename" | "status" | "error">[]>([]);
@@ -65,7 +65,7 @@ export function ChatWorkspace(props: Props) {
   const [restore, setRestore] = useState<{ text: string; nonce: number } | undefined>();
   const [appendText, setAppendText] = useState<{ text: string; nonce: number } | undefined>();
   const [transcribing, setTranscribing] = useState(false);
-  const recorder = useRecorder();
+  const recorder = useRecorder(voice?.max_seconds);
   const speechPrefs = useSpeechPrefs();
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -150,8 +150,10 @@ export function ChatWorkspace(props: Props) {
         new ApiError(
           {
             code: "vision_unavailable",
-            message: "No vision model is installed, so images cannot be analyzed yet. A text model cannot see images.",
-            details: { install_command: "ollama pull moondream", alternative_command: "ollama pull qwen2.5vl:3b" },
+            message: cloud
+              ? "No image-reading model is available right now. Choose a vision model in Settings."
+              : "No vision model is installed, so images cannot be analyzed yet. A text model cannot see images.",
+            details: cloud ? undefined : { install_command: "ollama pull moondream", alternative_command: "ollama pull qwen2.5vl:3b" },
           },
           409,
         ),

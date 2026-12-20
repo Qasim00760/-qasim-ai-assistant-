@@ -66,6 +66,28 @@ No JavaScript errors were reported. The only console message was the expected 40
 
 Chromium with a fake microphone: pressed the microphone button, "Listening" with a timer appeared, pressed Done, the recording (2.4 s) was sent as WAV and the text appeared in the message box, then it was sent as a normal message. The speaker button under the answer worked without errors (the build machine has no Windows voices, so no sound could be checked). The real Whisper model could not be downloaded on the build machine, so a fake model returned the text (`backend/tests/run_with_fake_voice.py`).
 
+## Live site mode (added 20 December 2026)
+
+The laptop blocked offline Whisper (Windows Smart App Control blocks `ctranslate2`) and the 3B model was slow on the CPU, so the app gained a live-site mode: Groq for chat, images and voice, Postgres for chats and files, and a password login. Groq itself could not be called from the build machine (no API key), so `backend/tests_cloud/fake_groq.py` stands in for it, speaking Groq's OpenAI-compatible API (`/models`, streaming `/chat/completions`, `/audio/transcriptions`). A real PostgreSQL 16 server was used for the database.
+
+**`backend/tests_cloud`: 15 passed.** Run: `python -m pytest tests_cloud` (needs a Postgres server; set `TEST_PG_URL`).
+
+1. Every `/api` route answers 401 before login; a wrong password and a forged cookie are refused.
+2. Login sets an `HttpOnly`, `Secure`, `SameSite=Lax` cookie; logout removes access.
+3. Health reports Groq; the model list hides speech and safety models; default models are assigned.
+4. Tables are created in Postgres with the `qa_` prefix.
+5. Streaming chat through Groq, saved in Postgres, history sent with a follow-up.
+6. A model that rejects the speed option is retried without it.
+7. A retired model in Settings falls back to a working one; an unknown model asked for directly gives a clear error.
+8. Images go to the vision model as data URLs, and hidden "thinking" text never reaches the answer.
+9. A PDF is indexed right away (no background job on serverless), searched, re-indexed and deleted, with the file kept in Postgres.
+10. A CSV dataset is read back from Postgres for analysis and data chat.
+11. Voice: status says Groq Whisper, no download offered, language passed to Groq, recordings over 2 minutes refused.
+
+**Browser test (Chromium):** login page, wrong password message, login, chat answer from the Groq model, voice with a fake microphone (text appeared in the box), Image Assistant shows the Groq vision model, Settings shows "AI engine: Connected to Groq" and no Ollama controls, login kept after reload, Log out returns to the login page, phone size login and chat. The laptop-mode browser test was run again afterwards and still passes.
+
+**Not tested here:** the real Groq API (answer quality, speed, current free limits) and a real Vercel deployment. Check both after deploying, using the README steps.
+
 ## 3. Build checks
 
 - `npm run build` (TypeScript strict type check + production build): passed.

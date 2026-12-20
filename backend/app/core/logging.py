@@ -1,7 +1,7 @@
 import logging
 from logging.handlers import RotatingFileHandler
 
-from app.core.config import get_settings
+from app.core.config import ON_VERCEL, get_settings
 
 
 def setup_logging() -> None:
@@ -11,7 +11,7 @@ def setup_logging() -> None:
 
     root = logging.getLogger()
     root.setLevel(settings.log_level.upper())
-    if not any(isinstance(h, RotatingFileHandler) for h in root.handlers):
+    if not ON_VERCEL and not any(isinstance(h, RotatingFileHandler) for h in root.handlers):
         file_handler = RotatingFileHandler(
             settings.logs_dir / "backend.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8"
         )

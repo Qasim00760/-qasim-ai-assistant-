@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.database.session import get_db
-from app.services import models_service, ollama
+from app.services import llm, models_service, ollama
 from app.services.settings_service import load_settings
 
 router = APIRouter(tags=["system"])
@@ -17,14 +17,26 @@ router = APIRouter(tags=["system"])
 @router.get("/health", summary="Backend and Ollama status")
 async def health(db: Session = Depends(get_db)):
     settings = load_settings(db)
+    cloud = llm.is_cloud()
     result = {
         "status": "ok",
         "app": get_settings().app_name,
         "version": get_settings().app_version,
-        "ollama": {"url": settings.ollama_url, "connected": False, "version": None, "error": None},
+        "provider": "groq" if cloud else "ollama",
+        # "ollama" describes the AI engine; on the live site that engine is Groq
+        "ollama": {"url": "Groq cloud" if cloud else settings.ollama_url, "connected": False, "version": None, "error": None},
     }
+    from app.core.config import ON_VERCEL
+
+    cfg = get_settings()
+    warnings = []
+    if ON_VERCEL and not cfg.uses_postgres:
+        warnings.append("No database is connected, so chats and files are lost when the server restarts. Add DATABASE_URL in Vercel and redeploy.")
+    if ON_VERCEL and not cfg.app_password:
+        warnings.append("APP_PASSWORD is not set, so anyone with the link can use this site and your free Groq limit. Add it in Vercel and redeploy.")
+    result["warnings"] = warnings
     try:
-        result["ollama"]["version"] = await ollama.version(settings.ollama_url)
+        result["ollama"]["version"] = await llm.version(settings.ollama_url)
         result["ollama"]["connected"] = True
     except AppError as exc:
         result["ollama"]["error"] = exc.message
@@ -40,7 +52,8 @@ async def list_models(refresh: bool = False, db: Session = Depends(get_db)):
         "models": [],
         "assignments": {},
         "recommended": [],
-        "free_disk_gb": models_service.free_disk_gb(),
+        "free_disk_gb": -1.0 if llm.is_cloud() else models_service.free_disk_gb(),
+        "provider": "groq" if llm.is_cloud() else "ollama",
     }
     try:
         models = await models_service.inventory(settings, refresh=refresh)
@@ -62,6 +75,22 @@ async def list_models(refresh: bool = False, db: Session = Depends(get_db)):
         "vision": {"model": vision["name"] if vision else (settings.vision_model or None), "installed": bool(vision)},
         "embedding": status(settings.embedding_model),
     }
+    if llm.is_cloud():
+        try:
+            g = models_service._resolve_groq(models, settings, "general", None) if models else None
+            c = models_service._resolve_groq(models, settings, "coding", None) if models else None
+            v = models_service._groq_pick(models, [settings.vision_model, get_settings().groq_vision_model], need="vision")
+        except AppError:
+            g = c = None
+            v = None
+        out["assignments"] = {
+            "general": {"model": g or settings.general_model, "installed": bool(g)},
+            "coding": {"model": c or settings.coding_model, "installed": bool(c)},
+            "vision": {"model": v["name"] if v else (settings.vision_model or None), "installed": bool(v)},
+            "embedding": {"model": None, "installed": False},
+        }
+        out["recommended"] = []
+        return out
     out["recommended"] = [
         {**r, "installed": bool(models_service.find(models, r["name"]))} for r in models_service.RECOMMENDED_MODELS
     ]
@@ -77,6 +106,8 @@ class PullRequest(BaseModel):
 async def pull_model(req: PullRequest, db: Session = Depends(get_db)):
     if not req.confirm:
         raise AppError("Model downloads need your confirmation (confirm=true).", code="confirmation_required", status_code=428)
+    if llm.is_cloud():
+        raise AppError("Models do not need downloading on the live site; Groq runs them.", code="not_supported", status_code=409)
     settings = load_settings(db)
     models = await models_service.inventory(settings, refresh=True)
     if models_service.find(models, req.name):
@@ -99,7 +130,7 @@ async def pull_model(req: PullRequest, db: Session = Depends(get_db)):
             yield f"event: error\ndata: {json.dumps({'message': exc.message})}\n\n"
             return
         models_service.invalidate_inventory()
-        ollama.clear_show_cache()
+        llm.clear_show_cache()
         yield "event: done\ndata: {}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
