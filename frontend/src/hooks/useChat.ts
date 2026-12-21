@@ -8,6 +8,7 @@ export interface SendExtras {
   dataset_id?: string;
   action?: "ask" | "summarize";
   model?: string | null;
+  web_search?: boolean;
 }
 
 interface Options {
@@ -158,6 +159,7 @@ export function useChat({ mode, conversationId, onSaved }: Options) {
         document_ids: extras.document_ids,
         dataset_id: extras.dataset_id,
         action: extras.action || "ask",
+        web_search: !!extras.web_search,
       };
       return run(body, text, extras.image_ids || []);
     },

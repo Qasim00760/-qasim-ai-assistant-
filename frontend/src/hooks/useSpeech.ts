@@ -125,6 +125,26 @@ export function speak(id: string, markdown: string) {
   });
 }
 
+/** Speak and resolve when finished (or stopped). Used by hands-free voice chat. */
+export function speakAndWait(id: string, markdown: string): Promise<void> {
+  if (!speechSupported || !speakableText(markdown)) return Promise.resolve();
+  speak(id, markdown);
+  return new Promise((resolve) => {
+    // Safety net: some browsers do not always fire "end"
+    const limit = window.setTimeout(done, 8000 + speakableText(markdown).length * 120);
+    function done() {
+      window.clearTimeout(limit);
+      speakingListeners.delete(check);
+      resolve();
+    }
+    function check() {
+      if (currentId !== id) done();
+    }
+    speakingListeners.add(check);
+    check();
+  });
+}
+
 export function useSpeech() {
   const speakingId = useSpeakingId();
   const toggle = useCallback((id: string, text: string) => {

@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     groq_voice_model: str = "whisper-large-v3-turbo"
     groq_timeout: float = 120.0
 
+    # Web search (optional). Free key from app.tavily.com
+    tavily_api_key: str = Field("", validation_alias=_env("TAVILY_API_KEY", "QASIM_TAVILY_API_KEY"))
+
     # Password for the live site. Empty = no login (fine on your own laptop).
     app_password: str = Field("", validation_alias=_env("APP_PASSWORD", "QASIM_APP_PASSWORD"))
     secret_key: str = Field("", validation_alias=_env("SECRET_KEY", "QASIM_SECRET_KEY"))
@@ -80,7 +83,7 @@ class Settings(BaseSettings):
 
     log_level: str = "INFO"
 
-    @field_validator("database_url", "groq_api_key", mode="before")
+    @field_validator("database_url", "groq_api_key", "tavily_api_key", mode="before")
     @classmethod
     def _clean(cls, v):
         # Values pasted into a dashboard often carry spaces, a new line or quotes around them

@@ -2,12 +2,16 @@ export type Mode = "general" | "coding" | "data" | "documents" | "image" | "engl
 
 export interface Source {
   ref: number;
-  document_id: string;
-  filename: string;
-  page: number | null;
-  chunk_index: number;
-  score: number | null;
-  method: string;
+  /** "web" for a web search result; documents have no type */
+  type?: "web";
+  document_id?: string;
+  filename?: string;
+  page?: number | null;
+  chunk_index?: number;
+  score?: number | null;
+  method?: string;
+  title?: string;
+  url?: string;
   excerpt: string;
 }
 
@@ -78,6 +82,7 @@ export interface Health {
   /** On the live site this describes Groq */
   ollama: { url: string; connected: boolean; version: string | null; error: string | null };
   warnings?: string[];
+  features?: { web_search: boolean };
 }
 
 export interface AppSettings {

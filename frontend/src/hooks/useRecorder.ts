@@ -54,8 +54,19 @@ export function useRecorder(maxSeconds: number = DEFAULT_MAX_SECONDS) {
   const chunksRef = useRef<Float32Array[]>([]);
   const timerRef = useRef<number | null>(null);
   const resolveRef = useRef<((b: Blob | null) => void) | null>(null);
+  // Hands-free mode: stop by itself after the speaker goes quiet
+  const autoRef = useRef<{ on: boolean; started: number; noise: number[]; heard: boolean; quietSince: number | null }>({
+    on: false,
+    started: 0,
+    noise: [],
+    heard: false,
+    quietSince: null,
+  });
+  const stopRef = useRef<() => void>(() => undefined);
+  const cancelRef = useRef<() => void>(() => undefined);
 
   const cleanup = useCallback(() => {
+    autoRef.current.on = false;
     if (timerRef.current) window.clearInterval(timerRef.current);
     timerRef.current = null;
     nodeRef.current?.disconnect();
@@ -88,8 +99,11 @@ export function useRecorder(maxSeconds: number = DEFAULT_MAX_SECONDS) {
     return Promise.resolve(blob);
   }, [cleanup]);
 
-  /** Starts recording. Resolves with the WAV when recording stops (by stop() or the 5 minute limit). */
-  const start = useCallback(async (): Promise<Blob | null> => {
+  /**
+   * Starts recording. Resolves with the WAV when recording stops (by stop() or the time limit).
+   * With autoStop, it also stops about 1.4 s after the speaker goes quiet, and gives null if nobody speaks for 12 s.
+   */
+  const start = useCallback(async (autoStop = false): Promise<Blob | null> => {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
     const ctx = new AudioContext();
     const source = ctx.createMediaStreamSource(stream);
@@ -101,12 +115,39 @@ export function useRecorder(maxSeconds: number = DEFAULT_MAX_SECONDS) {
       let peak = 0;
       for (let i = 0; i < data.length; i += 16) peak = Math.max(peak, Math.abs(data[i]));
       setLevel(Math.min(1, peak * 2));
+      const a = autoRef.current;
+      if (a.on) {
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+        const rms = Math.sqrt(sum / data.length);
+        const now = performance.now();
+        if (now - a.started < 400) {
+          a.noise.push(rms); // learn the room's background noise first
+          return;
+        }
+        const floor = a.noise.length ? a.noise.reduce((x, y) => x + y, 0) / a.noise.length : 0.005;
+        const threshold = Math.max(0.015, floor * 3);
+        if (rms > threshold) {
+          a.heard = true;
+          a.quietSince = null;
+        } else if (a.heard) {
+          if (a.quietSince === null) a.quietSince = now;
+          else if (now - a.quietSince > 1400) {
+            a.on = false;
+            stopRef.current();
+          }
+        } else if (now - a.started > 12000) {
+          a.on = false;
+          cancelRef.current();
+        }
+      }
     };
     source.connect(node);
     node.connect(ctx.destination);
     ctxRef.current = ctx;
     streamRef.current = stream;
     nodeRef.current = node;
+    autoRef.current = { on: autoStop, started: performance.now(), noise: [], heard: false, quietSince: null };
     setSeconds(0);
     setRecording(true);
     const started = Date.now();
@@ -126,6 +167,9 @@ export function useRecorder(maxSeconds: number = DEFAULT_MAX_SECONDS) {
     resolveRef.current = null;
     cleanup();
   }, [cleanup]);
+
+  stopRef.current = () => void stop();
+  cancelRef.current = cancel;
 
   useEffect(() => cancel, [cancel]);
 

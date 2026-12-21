@@ -36,6 +36,7 @@ async def health():
         "app": get_settings().app_name,
         "version": get_settings().app_version,
         "provider": "groq" if cloud else "ollama",
+        "features": {"web_search": bool(get_settings().tavily_api_key)},
         # "ollama" describes the AI engine; on the live site that engine is Groq
         "ollama": {"url": "Groq cloud" if cloud else settings.ollama_url, "connected": False, "version": None, "error": None},
     }

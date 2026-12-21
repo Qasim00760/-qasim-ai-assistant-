@@ -1,4 +1,5 @@
-import { Download, Eye, FileSearch, Info, LogOut, Mic, Moon, RefreshCw, Settings, Sun, Trash2, Volume2 } from "lucide-react";
+import { Download, Eye, FileSearch, Info, LogOut, Mic, Moon, RefreshCw, Settings, Smartphone, Sun, Trash2, Volume2 } from "lucide-react";
+import { useInstall } from "../hooks/useInstall";
 import { setSpeechPrefs, speak, speechSupported, stopSpeaking, useLocalVoices, useSpeechPrefs } from "../hooks/useSpeech";
 import { useEffect, useState, type ReactNode } from "react";
 import { Badge, Button, Card, ConfirmDialog, CopyCommand, Field, inputClass, Modal, Spinner } from "../components/ui";
@@ -118,6 +119,15 @@ export function SettingsPage() {
                 </div>
                 {!health?.ollama.connected && health?.ollama.error && <p className="mt-2 text-[13px] text-zinc-500">{health.ollama.error}</p>}
                 <p className="mt-3 text-xs text-zinc-500">Your questions, the files you ask about and voice recordings are sent to Groq to get answers. Chats are saved in your own database.</p>
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-3 text-[13px] dark:border-zinc-800">
+                  <span className={cx("size-2 rounded-full", health?.features?.web_search ? "bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-600")} />
+                  <span className="font-medium">Web search</span>
+                  <span className="text-zinc-500">
+                    {health?.features?.web_search
+                      ? "Ready. Turn it on with the Web button in the chat box. Your question is sent to Tavily to search."
+                      : "Off. Add TAVILY_API_KEY (free from app.tavily.com) in Vercel and redeploy."}
+                  </span>
+                </div>
               </Card>
             </Section>
           ) : (
@@ -264,6 +274,8 @@ export function SettingsPage() {
           </Section>
 
           <VoiceSection draft={draft} set={set} cloud={cloud} />
+
+          {cloud && <InstallSection />}
 
           <Section title="Appearance">
             <div className="inline-flex rounded-lg border border-zinc-200 p-1 dark:border-zinc-800">
@@ -555,7 +567,7 @@ function VoiceSection({ draft, set, cloud }: { draft: AppSettings; set: <K exten
               <input type="checkbox" className="size-4 accent-zinc-900 dark:accent-white" checked={prefs.autoRead} onChange={(e) => setSpeechPrefs({ autoRead: e.target.checked })} />
               Read every new answer aloud automatically
             </label>
-            <Field label="Voice" hint={voices.length ? "Only voices installed on this laptop are listed, so no text leaves your computer." : "No offline voices found. Add one in Windows Settings > Time & language > Speech."}>
+            <Field label="Voice" hint={voices.length ? (cloud ? "Only voices installed on this device are listed." : "Only voices installed on this laptop are listed, so no text leaves your computer.") : (cloud ? "No voices found on this device, so the browser's default voice is used." : "No offline voices found. Add one in Windows Settings > Time & language > Speech.")}>
               <select className={inputClass} value={prefs.voiceName} onChange={(e) => setSpeechPrefs({ voiceName: e.target.value })}>
                 <option value="">Default English voice</option>
                 {voices.map((v) => (
@@ -609,6 +621,46 @@ function VoiceSection({ draft, set, cloud }: { draft: AppSettings; set: <K exten
           }
         }}
       />
+    </Section>
+  );
+}
+
+
+function InstallSection() {
+  const { canPrompt, installed, install, ios } = useInstall();
+  const { notify } = useApp();
+  return (
+    <Section title="Phone app" description="Install the site on your phone or computer. It opens like an app, with its own icon and no browser bar.">
+      <Card className="p-4 text-[13px]">
+        <div className="flex items-start gap-3">
+          <Smartphone className="mt-0.5 size-4 shrink-0 text-zinc-400" />
+          {installed ? (
+            <span className="flex-1 font-medium">Installed. You are using the app now.</span>
+          ) : canPrompt ? (
+            <>
+              <span className="flex-1 font-medium">Ready to install on this device.</span>
+              <Button
+                size="sm"
+                variant="primary"
+                className="ml-auto"
+                onClick={async () => {
+                  if (await install()) notify("Installed. Open Qasim AI from your home screen or app list.", "success");
+                }}
+              >
+                <Download className="size-3.5" /> Install app
+              </Button>
+            </>
+          ) : ios ? (
+            <span className="flex-1">
+              On iPhone: open this site in <b>Safari</b>, tap the <b>Share</b> button, then <b>Add to Home Screen</b> and <b>Add</b>.
+            </span>
+          ) : (
+            <span className="flex-1">
+              On Android: open this site in <b>Chrome</b>, tap the <b>three dots</b> at the top right, then <b>Install app</b> (or <b>Add to Home screen</b>). On a computer: the install icon at the right end of the address bar.
+            </span>
+          )}
+        </div>
+      </Card>
     </Section>
   );
 }

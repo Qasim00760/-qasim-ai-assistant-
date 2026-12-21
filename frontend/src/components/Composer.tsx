@@ -1,4 +1,4 @@
-import { ArrowUp, ImagePlus, Loader2, Mic, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, Globe, Headphones, ImagePlus, Loader2, Mic, Paperclip, Square, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useApp } from "../context/AppContext";
 import { cx } from "../utils/format";
@@ -37,6 +37,8 @@ export function Composer({
   initialText,
   appendText,
   voice,
+  webSearch,
+  onVoiceChat,
 }: {
   onSend: (text: string) => Promise<boolean | void> | void;
   onStop: () => void;
@@ -53,6 +55,9 @@ export function Composer({
   initialText?: { text: string; nonce: number };
   appendText?: { text: string; nonce: number };
   voice?: VoiceControls;
+  webSearch?: { on: boolean; onToggle: () => void };
+  /** Starts hands-free voice chat */
+  onVoiceChat?: () => void;
 }) {
   const { cloud } = useApp();
   const [text, setText] = useState("");
@@ -168,6 +173,28 @@ export function Composer({
                 <ImagePlus className="size-4" />
               </IconButton>
             </>
+          )}
+          {webSearch && (
+            <button
+              type="button"
+              onClick={webSearch.onToggle}
+              aria-pressed={webSearch.on}
+              title={webSearch.on ? "Web search is on: answers use current results from the internet" : "Search the web for this answer"}
+              className={cx(
+                "inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500",
+                webSearch.on
+                  ? "bg-sky-100 text-sky-800 hover:bg-sky-200 dark:bg-sky-950 dark:text-sky-200 dark:hover:bg-sky-900"
+                  : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
+              )}
+            >
+              <Globe className="size-4" />
+              <span className={webSearch.on ? "" : "sr-only sm:not-sr-only"}>Web</span>
+            </button>
+          )}
+          {onVoiceChat && !voice?.recording && (
+            <IconButton label="Voice chat (hands-free)" onClick={onVoiceChat} disabled={voice?.transcribing || streaming || disabled}>
+              <Headphones className="size-4" />
+            </IconButton>
           )}
           {voice && !voice.recording && (
             <IconButton label={voice.transcribing ? "Turning speech into text" : "Speak (voice input)"} onClick={voice.onStart} disabled={voice.transcribing || streaming || disabled}>

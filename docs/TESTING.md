@@ -88,6 +88,13 @@ The laptop blocked offline Whisper (Windows Smart App Control blocks `ctranslate
 
 **Not tested here:** the real Groq API (answer quality, speed, current free limits) and a real Vercel deployment. Check both after deploying, using the README steps.
 
+## New features (added 21 December 2026): web search, phone app, hands-free voice chat
+
+- **tests_cloud: 17 passed** (2 new): web search adds numbered sources with links, drops non-web links, tells the model to treat page text as data, saves sources with the answer, joins a short follow-up with the previous question, does not search unless asked, and reports a wrong key clearly. Tavily was replaced by a fake endpoint (no internet to Tavily from the build machine).
+- **Browser test:** Web button on, answer shows "2 sources" with working links (`rel="noopener noreferrer nofollow"`). Hands-free voice chat with a recorded test sound as the microphone: it listened, sent the question by itself after the pause, showed the answer, then listened again; End stopped it. No page errors.
+- **Phone app:** Chrome reports no installability errors and no manifest errors for the built site; the service worker registers and activates. Real install on a phone not tested here.
+- Not tested here: real Tavily results, real speech recognition quality, and how phone browsers handle reading aloud.
+
 ## 3. Build checks
 
 - `npm run build` (TypeScript strict type check + production build): passed.

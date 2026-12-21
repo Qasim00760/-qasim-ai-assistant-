@@ -51,6 +51,7 @@ Request body:
   "dataset_id": null,
   "action": "ask",
   "regenerate": false,
+  "web_search": false,
   "temperature": null
 }
 ```
@@ -61,6 +62,7 @@ Request body:
 - `dataset_id`: the dataset for the Data Analyst.
 - `image_ids`: images uploaded with `/api/upload`; needs a vision model.
 - `regenerate: true` with a `conversation_id` replaces the last answer.
+- `web_search: true` searches the web with Tavily first (needs `TAVILY_API_KEY`; `/api/health` reports `features.web_search`). Results are added as sources of `type: "web"` with `title` and `url`, numbered after any document sources. Errors: `web_search_unavailable` (no or wrong key), `web_search_failed`, `rate_limited`.
 
 Stream events:
 

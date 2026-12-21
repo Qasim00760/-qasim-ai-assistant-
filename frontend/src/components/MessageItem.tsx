@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Copy, FileText, RotateCcw, Square, Volume2 } from "lucide-react";
+import { Check, ChevronDown, Copy, ExternalLink, FileText, Globe, RotateCcw, Square, Volume2 } from "lucide-react";
 import { speechSupported, useSpeech } from "../hooks/useSpeech";
 import { memo, useState } from "react";
 import type { Message } from "../types";
@@ -6,6 +6,14 @@ import { cx } from "../utils/format";
 import { BrandMark } from "./Brand";
 import { Markdown, useCopy } from "./Markdown";
 import { Badge, IconButton } from "./ui";
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
 
 function Sources({ sources }: { sources: Message["sources"] }) {
   const [open, setOpen] = useState(false);
@@ -24,11 +32,22 @@ function Sources({ sources }: { sources: Message["sources"] }) {
       {open && (
         <div className="mt-2 grid gap-2">
           {sources.map((s) => (
-            <div key={`${s.document_id}-${s.chunk_index}`} className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+            <div key={s.type === "web" ? `web-${s.ref}` : `${s.document_id}-${s.chunk_index}`} className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-900">
               <div className="mb-1 flex items-center gap-2 font-medium text-zinc-700 dark:text-zinc-300">
                 <span className="rounded bg-zinc-200 px-1.5 font-mono text-[10px] dark:bg-zinc-800">[{s.ref}]</span>
-                <span className="truncate">{s.filename}</span>
-                {s.page ? <span className="text-zinc-500">page {s.page}</span> : null}
+                {s.type === "web" && s.url ? (
+                  <a href={s.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex min-w-0 items-center gap-1 hover:underline">
+                    <Globe className="size-3 shrink-0 text-zinc-400" />
+                    <span className="truncate">{s.title || hostOf(s.url)}</span>
+                    <span className="shrink-0 font-normal text-zinc-400">{hostOf(s.url)}</span>
+                    <ExternalLink className="size-3 shrink-0 text-zinc-400" />
+                  </a>
+                ) : (
+                  <>
+                    <span className="truncate">{s.filename}</span>
+                    {s.page ? <span className="text-zinc-500">page {s.page}</span> : null}
+                  </>
+                )}
               </div>
               <p className="line-clamp-4 leading-5 text-zinc-600 dark:text-zinc-400">{s.excerpt}</p>
             </div>

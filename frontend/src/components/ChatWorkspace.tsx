@@ -1,13 +1,13 @@
-import { Eraser, type LucideIcon } from "lucide-react";
+import { AudioLines, Eraser, Mic, SkipForward, Square, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "../context/AppContext";
 import { useChat, type SendExtras } from "../hooks/useChat";
 import { useRecorder } from "../hooks/useRecorder";
-import { speak, speechSupported, stopSpeaking, useSpeechPrefs } from "../hooks/useSpeech";
+import { speak, speakAndWait, speechSupported, stopSpeaking, useSpeechPrefs } from "../hooks/useSpeech";
 import { ApiError, api } from "../services/api";
 import type { ConversationDetail, DocumentItem, ImageItem, Mode } from "../types";
-import { MODE_PATHS } from "../utils/format";
+import { cx, MODE_PATHS } from "../utils/format";
 import { Composer, type Attachment } from "./Composer";
 import { MessageItem } from "./MessageItem";
 import { ModelSelector } from "./ModelSelector";
@@ -55,7 +55,14 @@ const DOC_ACCEPT = ".pdf,.docx,.txt,.csv,.xlsx";
 export function ChatWorkspace(props: Props) {
   const { mode, conversationId, context } = props;
   const navigate = useNavigate();
-  const { refreshConversations, models, notify, voice, refreshVoice, cloud } = useApp();
+  const { refreshConversations, models, notify, voice, refreshVoice, cloud, health } = useApp();
+  const webAvailable = !!health?.features?.web_search && mode !== "image";
+  const [webOn, setWebOn] = useState(() => localStorage.getItem("qasim-web-search") === "1");
+  const toggleWeb = () =>
+    setWebOn((v) => {
+      localStorage.setItem("qasim-web-search", v ? "0" : "1");
+      return !v;
+    });
   const [model, setModel] = useState<string | null>(null);
   const [images, setImages] = useState<ImageItem[]>([]);
   const [docs, setDocs] = useState<Pick<DocumentItem, "id" | "filename" | "status" | "error">[]>([]);
@@ -118,10 +125,17 @@ export function ChatWorkspace(props: Props) {
     return () => clearInterval(t);
   }, [docs]);
 
+  // Hands-free voice chat: listen, send, read the answer aloud, listen again
+  type VoicePhase = "off" | "listening" | "thinking" | "speaking";
+  const [voicePhase, setVoicePhase] = useState<VoicePhase>("off");
+  const voiceChatOn = useRef(false);
+  const latest = useRef({ messages, send: null as null | ((t: string) => Promise<boolean>) });
+  latest.current.messages = messages;
+
   // Read the new answer aloud when auto-read is on
   const wasStreaming = useRef(false);
   useEffect(() => {
-    if (wasStreaming.current && !streaming && speechPrefs.autoRead && speechSupported) {
+    if (wasStreaming.current && !streaming && speechPrefs.autoRead && speechSupported && !voiceChatOn.current) {
       const last = messages[messages.length - 1];
       if (last?.role === "assistant" && last.status === "complete" && last.content) speak(last.id, last.content);
     }
@@ -239,7 +253,7 @@ export function ChatWorkspace(props: Props) {
     async (text: string, extras: SendExtras = {}): Promise<boolean> => {
       setLocalError(null);
       stickToBottom.current = true;
-      const merged: SendExtras = { ...context, ...extras, model: extras.model ?? model };
+      const merged: SendExtras = { ...context, ...extras, model: extras.model ?? model, web_search: webAvailable && webOn };
       if (props.allowDocuments && docs.length) merged.document_ids = docs.map((d) => d.id);
       if (images.length) merged.image_ids = images.map((i) => i.id);
       const notSent = await chat.send(text, merged);
@@ -247,8 +261,85 @@ export function ChatWorkspace(props: Props) {
       return notSent;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chat.send, context, model, docs, images, props.allowDocuments],
+    [chat.send, context, model, docs, images, props.allowDocuments, webAvailable, webOn],
   );
+
+  latest.current.send = (t: string) => send(t);
+
+  const stopVoiceChat = useCallback(() => {
+    voiceChatOn.current = false;
+    setVoicePhase("off");
+    recorder.cancel();
+    stopSpeaking();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => () => {
+    voiceChatOn.current = false;
+    stopSpeaking();
+  }, []);
+
+  const startVoiceChat = async () => {
+    setLocalError(null);
+    stopSpeaking();
+    // Phones only allow speech that starts from a tap, so "unlock" it now with a silent utterance
+    if (speechSupported) {
+      const u = new SpeechSynthesisUtterance(" ");
+      u.volume = 0;
+      window.speechSynthesis.speak(u);
+    }
+    const status = voice ?? (await refreshVoice());
+    if (!status?.available || !status.model_downloaded) {
+      setLocalError(new ApiError({ code: "voice_unavailable", message: status?.error || "Voice input is not ready. Check Settings > Voice." }, 409));
+      return;
+    }
+    voiceChatOn.current = true;
+    let empty = 0;
+    while (voiceChatOn.current) {
+      setVoicePhase("listening");
+      let wav: Blob | null;
+      try {
+        wav = await recorder.start(true);
+      } catch {
+        setLocalError(new ApiError({ code: "microphone", message: "The microphone could not start. Allow microphone access for this site and try again." }, 0));
+        break;
+      }
+      if (!voiceChatOn.current) break;
+      if (!wav) {
+        empty += 1;
+        if (empty >= 2) {
+          notify("Voice chat stopped because nothing was said.", "info");
+          break;
+        }
+        continue;
+      }
+      empty = 0;
+      setVoicePhase("thinking");
+      let text = "";
+      try {
+        text = (await api.transcribe(wav)).text;
+      } catch (e) {
+        setLocalError(e as ApiError);
+        break;
+      }
+      if (!voiceChatOn.current) break;
+      if (!text) continue;
+      const notSent = await latest.current.send?.(text);
+      if (!voiceChatOn.current) break;
+      if (notSent) break;
+      // Let React finish showing the answer before reading it
+      let last = latest.current.messages[latest.current.messages.length - 1];
+      for (let i = 0; i < 20 && (!last || last.role !== "assistant" || last.status === "streaming"); i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        last = latest.current.messages[latest.current.messages.length - 1];
+      }
+      if (!last || last.role !== "assistant" || last.status === "error" || !last.content) break;
+      setVoicePhase("speaking");
+      await speakAndWait(last.id, last.content);
+    }
+    voiceChatOn.current = false;
+    setVoicePhase("off");
+  };
 
   const handleSend = async (text: string) => {
     const notSent = await send(text);
@@ -351,6 +442,38 @@ export function ChatWorkspace(props: Props) {
         )}
         {props.blockedReason && <p className="mx-auto mb-2 w-full max-w-3xl px-4 text-center text-xs text-zinc-500">{props.blockedReason}</p>}
         {props.toolbar && <div className="mx-auto w-full max-w-3xl px-4 pb-2">{props.toolbar(controls)}</div>}
+        {voicePhase !== "off" && (
+          <div className="mx-auto mb-2 w-full max-w-3xl px-4">
+            <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 dark:border-emerald-900/60 dark:bg-emerald-950/40" role="status" aria-live="polite">
+              <span className={cx("flex size-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white", voicePhase === "listening" && "animate-pulse")}>
+                {voicePhase === "speaking" ? <AudioLines className="size-4" /> : voicePhase === "thinking" ? <Spinner className="size-4 text-white" /> : <Mic className="size-4" />}
+              </span>
+              <div className="min-w-0 flex-1 text-[13px]">
+                <p className="font-medium text-emerald-900 dark:text-emerald-100">
+                  {voicePhase === "listening" ? "Listening. Speak now" : voicePhase === "thinking" ? "Thinking" : "Speaking the answer"}
+                </p>
+                <p className="text-xs text-emerald-800/80 dark:text-emerald-200/70">
+                  {voicePhase === "listening" ? "Stop talking for a moment and it sends by itself." : "Voice chat continues after the answer."}
+                </p>
+              </div>
+              {voicePhase === "listening" && (
+                <span className="hidden h-6 w-16 items-end gap-0.5 sm:flex" aria-hidden="true">
+                  {[0.5, 1, 0.7, 0.9, 0.6].map((f, i) => (
+                    <span key={i} className="w-2 rounded-sm bg-emerald-500 transition-all" style={{ height: `${Math.max(12, Math.min(100, recorder.level * 100 * f))}%` }} />
+                  ))}
+                </span>
+              )}
+              {voicePhase === "speaking" && (
+                <button type="button" onClick={stopSpeaking} className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-emerald-900 hover:bg-emerald-100 dark:text-emerald-100 dark:hover:bg-emerald-900">
+                  <SkipForward className="size-3.5" /> Skip
+                </button>
+              )}
+              <button type="button" onClick={stopVoiceChat} className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-700 px-3 text-xs font-medium text-white hover:bg-emerald-800">
+                <Square className="size-3" /> End
+              </button>
+            </div>
+          </div>
+        )}
         <Composer
           onSend={handleSend}
           onStop={chat.stop}
@@ -365,7 +488,9 @@ export function ChatWorkspace(props: Props) {
           fileAccept={DOC_ACCEPT}
           initialText={restore}
           appendText={appendText}
-          voice={{
+          webSearch={webAvailable ? { on: webOn, onToggle: toggleWeb } : undefined}
+          onVoiceChat={voice?.available && speechSupported && voicePhase === "off" ? () => void startVoiceChat() : undefined}
+          voice={voicePhase !== "off" ? undefined : {
             recording: recorder.recording,
             transcribing,
             seconds: recorder.seconds,

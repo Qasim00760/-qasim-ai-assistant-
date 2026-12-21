@@ -121,6 +121,10 @@ function titleFor(code: string, cloud: boolean): string {
     case "provider_unavailable":
     case "provider_timeout":
       return "Groq is not answering";
+    case "web_search_unavailable":
+      return "Web search is not set up";
+    case "web_search_failed":
+      return "Web search did not work";
     case "too_long":
       return "Too long for the model";
     case "file_too_large":

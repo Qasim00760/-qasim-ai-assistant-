@@ -45,6 +45,8 @@ os.environ["DATABASE_URL"] = ADMIN_URL.rsplit("/", 1)[0] + f"/{DB_NAME}"
 os.environ["GROQ_API_KEY"] = "test-key"
 os.environ["QASIM_GROQ_BASE_URL"] = f"http://127.0.0.1:{PORT}/openai/v1"
 os.environ["APP_PASSWORD"] = PASSWORD
+os.environ["TAVILY_API_KEY"] = "tvly-test"
+TAVILY_URL = f"http://127.0.0.1:{PORT}/tavily/search"
 
 import uvicorn  # noqa: E402
 

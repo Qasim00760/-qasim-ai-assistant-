@@ -16,6 +16,7 @@ class ChatRequest(BaseModel):
     dataset_id: str | None = None
     action: Literal["ask", "summarize"] = "ask"
     regenerate: bool = False
+    web_search: bool = False
     temperature: float | None = Field(None, ge=0.0, le=2.0)
 
 

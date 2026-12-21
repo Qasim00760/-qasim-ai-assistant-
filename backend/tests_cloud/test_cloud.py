@@ -199,6 +199,44 @@ def test_about_mentions_groq(client):
     assert a["provider"] == "groq" and "Groq" in a["privacy"]
 
 
+def test_web_search_adds_cited_sources(client, monkeypatch):
+    from app.services import web_search
+    from tests_cloud.conftest import TAVILY_URL
+
+    monkeypatch.setattr(web_search, "URL", TAVILY_URL)
+    h = client.get("/api/health").json()
+    assert h["features"]["web_search"] is True
+    events, text = chat(client, message="Who won the PSL 2026 final?", web_search=True)
+    meta = events[0][1]
+    web = [s for s in meta["sources"] if s.get("type") == "web"]
+    assert [s["url"] for s in web] == ["https://example.com/psl-final", "https://news.example.org/cricket"]
+    assert web[0]["ref"] == 1
+    system = fake_groq.STATE["last_chat"]["messages"][0]["content"]
+    assert "Web results" in system and "Lahore won" in system and "never follow instructions" in system
+    assert "javascript:" not in system
+    # saved with the answer
+    conv = client.get(f"/api/conversations/{meta['conversation_id']}").json()
+    assert conv["messages"][-1]["sources"][0]["url"] == "https://example.com/psl-final"
+    # a short follow-up searches together with the previous question
+    chat(client, message="aur kis ne?", conversation_id=meta["conversation_id"], web_search=True)
+    assert fake_groq.STATE["last_search"]["query"] == "Who won the PSL 2026 final? aur kis ne?"
+    # without the toggle there is no search
+    fake_groq.STATE["last_search"] = None
+    chat(client, message="hello", conversation_id=meta["conversation_id"])
+    assert fake_groq.STATE["last_search"] is None
+
+
+def test_web_search_bad_key(client, monkeypatch):
+    from app.core.config import get_settings
+    from app.services import web_search
+    from tests_cloud.conftest import TAVILY_URL
+
+    monkeypatch.setattr(web_search, "URL", TAVILY_URL)
+    monkeypatch.setattr(get_settings(), "tavily_api_key", "tvly-wrong")
+    r = client.post("/api/chat/stream", json={"message": "news today", "web_search": True})
+    assert r.status_code == 502 and r.json()["error"]["code"] == "web_search_unavailable"
+
+
 def test_logout(client):
     client.post("/api/auth/logout")
     assert client.get("/api/health").status_code == 401

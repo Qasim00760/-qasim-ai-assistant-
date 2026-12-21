@@ -79,10 +79,17 @@ Tables app khud bana leti hai, koi SQL chalane ki zaroorat nahi.
    | `GROQ_API_KEY` | Groq wali key |
    | `DATABASE_URL` | Supabase wala connection string (password ke saath) |
    | `APP_PASSWORD` | Site ka password jo aap login par likhenge |
+| `TAVILY_API_KEY` | Optional: web search ke liye (free, app.tavily.com) |
 
 6. **Deploy** dabayein. 2 se 4 minute lagte hain. Phir **Visit** dabayein, password likhein aur app chalayein.
 
 Baad mein code update ho to Vercel khud naya deploy kar deta hai. Koi variable badlein to **Settings** > **Environment Variables** mein badal kar **Deployments** > aakhri deploy ke **...** > **Redeploy** dabayein.
+
+### Web search, phone app and voice chat
+
+- **Web search:** chat box mein **Web** button dabayein. Jawab internet ke taaza results se aata hai, aur neeche sources ke links hote hain. Iske liye https://app.tavily.com par free account banayein, **API Keys** se key copy karein, aur Vercel mein `TAVILY_API_KEY` naam se add kar ke **Redeploy** karein. Aap ka sawal search ke liye Tavily ko jaata hai.
+- **Phone app:** Android par site Chrome mein kholein > upar right teen dots > **Install app** (ya **Add to Home screen**). iPhone par Safari > **Share** > **Add to Home Screen**. Settings mein **Phone app** section bhi yahi batata hai.
+- **Hands-free voice chat:** chat box mein headphones button dabayein. App sunti hai, aap ke chup hone par sawal bhej deti hai, jawab bol kar sunati hai, aur phir dobara sunne lagti hai. **End** se band karein, **Skip** se jawab ka bolna rok dein.
 
 ### Live site limits
 

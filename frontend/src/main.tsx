@@ -4,7 +4,10 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { AuthGate } from "./components/AuthGate";
 import { AppProvider } from "./context/AppContext";
+import { registerServiceWorker } from "./hooks/useInstall";
 import "./styles/index.css";
+
+registerServiceWorker();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
